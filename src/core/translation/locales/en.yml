@@ -1,0 +1,147 @@
+_version: 1
+authorization:
+  header_not_found: "Authorization header not found"
+  invalid_header: "Invalid Authorization header"
+  invalid_token_format: "Invalid token format"
+  invalid_token: "Invalid token"
+  user_not_found: "User not found"
+  token_not_found: "Authentication token not found"
+  email_unverified: "Confirm your email to continue"
+  role_required: "%{role} role is required"
+  role:
+    admin: "Admin"
+    user: "User"
+
+language:
+  invalid_header: "Invalid Accept-Language header"
+
+auth:
+  account_disabled: "This account has been locked. Contact an administrator."
+  email_unverified: "Confirm your email before signing in. We just sent a new code to %{email}."
+  captcha_failed: "We couldn't confirm you're not a bot. Please reload the page and try again."
+  google_unavailable: "Google sign-in is not configured"
+  google_failed: "Google sign-in failed"
+  email_not_registered: "Email has not been registered"
+  password_incorrect: "Password is incorrect"
+  user_not_found: "User not found"
+  user_not_authenticated: "User is not authenticated"
+  session_ended: "This device was signed out. Sign in again."
+  refresh_token_invalid: "Refresh token is invalid or expired"
+  refresh_token_required: "Refresh token is required"
+  access_token_not_found: "Access token not found"
+  email_changed: "The email address has changed. Please try again."
+  invalid_email_or_otp: "Invalid email or OTP code"
+  otp_expired: "OTP code has expired. Please request a new one."
+  otp_max_attempts_exceeded: "Maximum attempts (%{max}) exceeded. Please request a new OTP code."
+
+user:
+  not_found: "User not found"
+  not_found_with_id: "User with id {{id}} not found"
+  email_already_in_use: "Email address already exists"
+  invalid_id_format: "Invalid user ID format"
+  convert_model_failed: "Failed to convert user model to DTO"
+  cannot_delete_self: "You cannot delete your own account"
+  delete_confirmation_incorrect: "That does not match. Check it and try again."
+  cannot_change_own_role: "You cannot change your own role"
+  cannot_disable_self: "You cannot lock your own account"
+  validation:
+    email_required: "Email is required"
+    email_invalid_format: "Invalid email format"
+    password_required: "Password is required"
+    phone_invalid: "Invalid phone number; include the country code (e.g. +84912345678)"
+    role_invalid: "Invalid role"
+
+email:
+  greeting: "Hi %{name},"
+  greeting_anon: "Hi,"
+  welcome:
+    subject: "Welcome to Starter"
+    body: "Your account is ready. You can upload files and open them from any device."
+    button: "Open Starter"
+    footer: "You got this because someone signed up for Starter with %{email}. If it wasn't you, just ignore it."
+  verify:
+    subject: "Confirm your email"
+    body: "Enter this code on the sign-up page, or press the button below, to confirm your email and finish setting up your account."
+    button: "Confirm email"
+    note: "The code and link work for %{hours} hours. If the button doesn't open, paste this into your browser: %{link}"
+    footer: "If you didn't sign up for Starter, you can ignore this email."
+  reset:
+    subject: "Your Starter reset code"
+    body: "Enter this code to set a new password. It expires in %{minutes} minutes."
+    footer: "If you didn't ask to reset your password, ignore this email. Your password won't change."
+  prepare_failed: "Failed to prepare email"
+  send_failed: "Failed to send email"
+  service_unavailable: "Email service unavailable"
+
+common:
+  request_body_must_be_json: "Request body must be a JSON object"
+  invalid_request_body: "Invalid request body: %{error}"
+  serialize_error_failed: "Failed to serialize error"
+  internal_server_error: "Internal Server Error: %{error}"
+
+upload:
+  email_unverified: "Verify your email to get 2 GB of free file storage"
+  storage_unavailable: "File storage is not configured"
+  invalid_type: "This file type is not allowed"
+  invalid_size: "File must be %{max} or smaller"
+  quota_exceeded: "Storage is full: this account can keep up to %{quota}"
+  not_found: "Upload not found or already used"
+  file_missing: "Uploaded file was not found in storage"
+
+file:
+  not_found: "File not found"
+  name_invalid: "Names can't be empty, longer than 255 characters or contain / or \\"
+  export:
+    empty: "Select at least one file"
+    queued: "Waiting for your previous export to finish"
+    queue_full: "You already have %{max} exports waiting. Wait for one to finish."
+    started: "Preparing your files"
+    progress: "Added %{done}/%{total} files"
+    completed: "Zipped %{total} files"
+    failed: "Could not create the zip file"
+    cancelled: "Export cancelled"
+    not_found: "Export not found or already finished"
+
+drive:
+  unavailable: "Google Drive isn't set up on this server"
+  not_connected: "Connect Google Drive first"
+  connect_failed: "Couldn't connect Google Drive. Please try again."
+  reconnect: "Google Drive access was removed. Connect it again to keep transferring."
+  transfer:
+    started: "Starting the transfer…"
+    progress: "Transferring… %{copied} files copied"
+    done: "Done: %{copied} copied, %{existing} already there, %{skipped} skipped"
+    folder_missing: "The source or destination folder no longer exists"
+    failed: "The transfer failed. Please try again."
+    cancelled: "Cancelled after copying %{copied} files"
+config:
+  not_found: "Unknown config key"
+  exists: "This config is already set; update it instead"
+  out_of_range: "Value must be between %{min} and %{max}"
+  export.concurrent_per_user: "Exports one user can run at the same time"
+  export.queue_max: "Unfinished exports one user can have, running or waiting"
+  export.prefetch_concurrency: "Files fetched in parallel while building a zip"
+  export.prefetch_max_mb: "Files up to this size (MB) are fetched ahead into memory"
+  download.url_expires_minutes: "Minutes a download link stays valid"
+  upload.pending_ttl_hours: "Hours before unfinished uploads and export zips are removed"
+
+folder:
+  not_found: "Folder not found"
+  move_into_itself: "A folder cannot be moved into itself"
+
+task:
+  queue_unavailable: "Background tasks are not available"
+  interrupted: "Stopped because the server restarted. Start it again to finish."
+  not_running: "This task isn't running"
+session:
+  not_found: "This device is no longer signed in"
+passkey:
+  invalid: "This passkey could not be verified. Try again or sign in another way."
+  expired: "The passkey request expired. Try again."
+  already_registered: "This passkey is already registered"
+  not_found: "Passkey not found"
+  default_name: "Passkey"
+
+feedback:
+  not_found: "Feedback not found"
+  invalid: "Please enter a valid title and message"

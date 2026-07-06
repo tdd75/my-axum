@@ -1,0 +1,113 @@
+use my_axum::{
+    core::context::Context,
+    repository::user_repository::{self, NewUser, UserChangeset},
+    service::auth::session_service,
+    util::auth::password::hash_password_string,
+};
+
+pub async fn login_normal_user(context: &mut Context) -> (String, String) {
+    let hashed_password = hash_password_string("user_password").await.unwrap();
+    let user = NewUser {
+        email_verified_at: Some("2026-01-01T00:00:00Z".parse().unwrap()),
+        email: "user@example.com".to_string(),
+        password: hashed_password,
+        role: "User".to_string(),
+        first_name: Some("Normal".to_string()),
+        last_name: Some("User".to_string()),
+        ..Default::default()
+    };
+    let user = user_repository::create(context, user).await.unwrap();
+    context.user = Some(user.clone());
+    let (access_token, refresh_token) = session_service::generate_token_pair(user.id, true)
+        .await
+        .unwrap();
+    (access_token, refresh_token)
+}
+
+#[allow(dead_code)]
+pub async fn login_admin_user(context: &mut Context) -> (String, String) {
+    let hashed_password = hash_password_string("admin_password").await.unwrap();
+    let user = NewUser {
+        email_verified_at: Some("2026-01-01T00:00:00Z".parse().unwrap()),
+        email: "admin@example.com".to_string(),
+        password: hashed_password,
+        role: "admin".to_string(),
+        first_name: Some("Admin".to_string()),
+        last_name: Some("User".to_string()),
+        ..Default::default()
+    };
+    let user = user_repository::create(context, user).await.unwrap();
+    context.user = Some(user.clone());
+    let (access_token, refresh_token) = session_service::generate_token_pair(user.id, true)
+        .await
+        .unwrap();
+    (access_token, refresh_token)
+}
+
+/// Registers through the API, confirms the email in the database, then signs in.
+/// Returns the login response, which carries the token pair and auth cookies.
+#[allow(dead_code)]
+pub async fn sign_up(
+    test_app: &crate::setup::app::TestApp,
+    payload: &serde_json::Value,
+) -> reqwest::Response {
+    let client = reqwest::Client::new();
+    let registered = client
+        .post(format!(
+            "http://{}/api/v1/auth/register/",
+            test_app.base_url
+        ))
+        .json(payload)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(registered.status(), reqwest::StatusCode::ACCEPTED);
+
+    let email = payload["email"].as_str().unwrap();
+    let context = Context::builder(test_app.begin_transaction().await).build();
+    let user = user_repository::find_by_email(&context, email)
+        .await
+        .unwrap()
+        .unwrap();
+    user_repository::update(
+        &context,
+        user.id,
+        UserChangeset {
+            email_verified_at: Some(Some("2026-01-01T00:00:00Z".parse().unwrap())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    context.commit().await.unwrap();
+
+    client
+        .post(format!("http://{}/api/v1/auth/login/", test_app.base_url))
+        .json(&serde_json::json!({ "email": email, "password": payload["password"] }))
+        .send()
+        .await
+        .unwrap()
+}
+
+/// Creates a user through the admin use case and marks the email confirmed, ready to sign in.
+#[allow(dead_code)]
+pub async fn create_verified_user(
+    context: &Context,
+    dto: my_axum::dto::user_dto::UserCreateDTO,
+) -> Result<
+    my_axum::core::dto::response_dto::ResponseDTO<my_axum::dto::user_dto::UserDTO>,
+    my_axum::core::dto::error_dto::ErrorDTO,
+> {
+    let response = my_axum::use_case::user::create_user_use_case::execute(context, dto).await?;
+    user_repository::update(
+        context,
+        response.data.id,
+        UserChangeset {
+            email_verified_at: Some(Some("2026-01-01T00:00:00Z".parse().unwrap())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    Ok(response)
+}

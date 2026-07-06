@@ -1,0 +1,31 @@
+use crate::repository::user_repository::UserChangeset;
+use axum::http::StatusCode;
+use uuid::Uuid;
+
+use crate::{
+    core::{
+        context::Context,
+        dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
+    },
+    dto::user_dto::{UserDTO, UserEmailVerificationDTO},
+    service::user_service,
+};
+
+pub async fn execute(
+    context: &Context,
+    user_id: Uuid,
+    dto: UserEmailVerificationDTO,
+) -> Result<ResponseDTO<UserDTO>, ErrorDTO> {
+    let user = user_service::read(context, user_id).await?;
+    let mut changeset = UserChangeset::default();
+    if !dto.verified {
+        changeset.email_verified_at = Some(None);
+    } else if user.email_verified_at.is_none() {
+        changeset.email_verified_at = Some(Some(jiff::Timestamp::now()));
+    }
+    let user = user_service::update_for_email(context, &user, changeset).await?;
+    Ok(ResponseDTO::new(
+        StatusCode::OK,
+        user_service::admin_dto(context, &user).await?,
+    ))
+}

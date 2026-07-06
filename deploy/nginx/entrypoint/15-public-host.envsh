@@ -1,0 +1,4 @@
+#!/bin/sh
+# Derive PUBLIC_HOST from APP_URL for nginx templates and certificate setup.
+PUBLIC_HOST=$(printf '%s' "${APP_URL:?set APP_URL in the env file}" | sed -E 's|^[a-zA-Z][a-zA-Z0-9+.-]*://||; s|[:/].*||')
+export PUBLIC_HOST

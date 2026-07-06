@@ -1,0 +1,12 @@
+.idea/
+.DS_Store
+
+.env
+
+target/
+data/
+logs/
+.env.prod
+.env.dev
+.env.test
+bench-sessions.json

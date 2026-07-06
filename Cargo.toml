@@ -1,0 +1,113 @@
+[package]
+name = "my-axum"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "runbook"
+path = "src/config/bin/runbook.rs"
+
+[[bin]]
+name = "toasty"
+path = "src/config/bin/toasty.rs"
+
+[dependencies]
+# --- Async Runtime ---
+tokio = { version = "1.55.0", features = ["full"] }
+tokio-util = "0.7.20"
+futures = "0.3.34"
+async-trait = "0.1.95"
+
+# --- Web Framework & HTTP ---
+axum = { version = "0.8.9", features = ["http2", "ws"] }
+tower-http = { version = "0.7.1", features = ["trace", "cors"] }
+reqwest = { version = "0.13.5", features = ["json", "form", "query", "stream"] }
+
+# --- OpenAPI & Swagger UI ---
+utoipa = { version = "6.0.0", features = ["uuid"] }
+utoipa-swagger-ui = { version = "10.0.2", default-features = false, features = ["axum", "vendored"] }
+
+# --- Serialization & Data ---
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+form_urlencoded = "1.2.3"
+uuid = { version = "1.30.0", features = ["v4", "v7", "serde"] }
+strum = { version = "0.28.0", features = ["derive"] }
+base64 = "0.23.1"
+
+# --- Date & Time ---
+jiff = { version = "1.1.1", features = ["serde"] }
+
+# --- Database & Migrations ---
+toasty = { version = "0.12.0", features = ["migration", "postgresql", "sqlite"] }
+toasty-core = "0.12.0"
+toasty-cli = { version = "0.12.0", default-features = false, features = ["postgresql", "sqlite"] }
+
+# --- Cache & Message Broker ---
+redis = { version = "1.8.6", features = ["tokio-comp"] }
+
+# --- Authentication & Passkeys ---
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+argon2 = "0.6.0"
+webauthn-rs = { version = "0.6.3", features = ["danger-allow-state-serialisation", "conditional-ui"] }
+webauthn-rs-core = "0.6.3"
+
+# --- Cryptography & Randomness ---
+chacha20poly1305 = "0.11.0"
+sha2 = "0.11.3"
+rand = "0.10.5"
+
+# --- Storage, Archives & Images ---
+opendal = { version = "0.60.0", features = ["services-s3", "services-memory"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+
+# --- Email, Templates & Localization ---
+lettre = { version = "0.11.27", default-features = false, features = [
+    "tokio1-rustls",
+    "aws-lc-rs",
+    "rustls-platform-verifier",
+    "smtp-transport",
+    "builder",
+] }
+tera = "2.4.0"
+rust-i18n = "4.2.4"
+
+# --- Text Processing ---
+regex = "1.13.2"
+unicode-normalization = "0.1.26"
+
+# --- Logging & Error Handling ---
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+tracing-appender = "0.2.6"
+color-eyre = "0.6.5"
+
+# --- OpenTelemetry ---
+opentelemetry = "0.33.1"
+opentelemetry_sdk = "0.33.1"
+opentelemetry-otlp = "0.33.1"
+opentelemetry-appender-tracing = "0.33.1"
+tracing-opentelemetry = "0.34.0"
+
+# --- CLI & Configuration ---
+clap = { version = "4.6.10", features = ["derive"] }
+console = "0.16.4"
+dialoguer = { version = "0.12.1", features = ["fuzzy-select"] }
+dotenvy = "0.15.7"
+
+# --- Memory Allocator ---
+mimalloc = "3.7.3"
+
+[dev-dependencies]
+# --- HTTP & WebSocket Tests ---
+tokio = { version = "1.55.0", features = ["test-util"] }
+tower = { version = "0.5.3", features = ["util"] }
+tokio-tungstenite = "0.30.0"
+
+# --- Passkey Tests ---
+webauthn-authenticator-rs = { version = "0.6.3", features = ["softpasskey"] }
+
+# Optimize repeated password hashing without changing Argon2 parameters.
+[profile.test.package.argon2]
+opt-level = 3

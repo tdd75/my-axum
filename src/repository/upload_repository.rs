@@ -169,6 +169,13 @@ pub async fn find_unfinished_exports(
 }
 
 pub async fn update(context: &Context, id: Uuid, changes: UploadChangeset) -> Result<Upload> {
+    apply_changes(context, id, changes).await?;
+    find_by_id(context, id)
+        .await?
+        .ok_or_else(|| eyre::eyre!("Upload not found"))
+}
+
+pub async fn apply_changes(context: &Context, id: Uuid, changes: UploadChangeset) -> Result<()> {
     if !changes.is_empty() {
         let mut query = Upload::filter(Upload::fields().id().eq(id)).update();
         if let Some(value) = changes.folder_id {
@@ -191,9 +198,7 @@ pub async fn update(context: &Context, id: Uuid, changes: UploadChangeset) -> Re
         }
         query.exec(&mut context.txn()).await?;
     }
-    find_by_id(context, id)
-        .await?
-        .ok_or_else(|| eyre::eyre!("Upload not found"))
+    Ok(())
 }
 
 pub async fn delete_by_object_keys(context: &Context, object_keys: &[String]) -> Result<()> {
@@ -331,6 +336,39 @@ pub async fn delete(context: &Context, upload: Upload) -> Result<()> {
     Ok(())
 }
 
+fn attached_by_ids(user_id: Uuid, kind: &str, ids: &[Uuid]) -> toasty::stmt::Expr<bool> {
+    Upload::fields()
+        .id()
+        .in_list(ids.to_vec())
+        .and(Upload::fields().user_id().eq(user_id))
+        .and(Upload::fields().kind().eq(kind))
+        .and(
+            Upload::fields()
+                .status()
+                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
+        )
+}
+
+pub async fn move_attached_files(
+    context: &Context,
+    user_id: Uuid,
+    ids: &[Uuid],
+    target: Option<Uuid>,
+) -> Result<()> {
+    if !ids.is_empty() {
+        Upload::filter(attached_by_ids(
+            user_id,
+            crate::constant::UploadKind::File.as_ref(),
+            ids,
+        ))
+        .update()
+        .folder_id(target)
+        .exec(&mut context.txn())
+        .await?;
+    }
+    Ok(())
+}
+
 pub async fn find_attached_by_ids(
     context: &Context,
     user_id: Uuid,
@@ -339,14 +377,7 @@ pub async fn find_attached_by_ids(
 ) -> Result<Vec<Upload>> {
     let mut txn = context.txn();
     Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().id().in_list(ids.to_vec()))
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        )
+        .filter(attached_by_ids(user_id, kind, ids))
         .order_by(Upload::fields().id().desc())
         .exec(&mut txn)
         .await?)

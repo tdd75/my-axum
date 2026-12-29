@@ -194,3 +194,56 @@ async fn upload_search_supports_any_null_not_null_and_value_filters() -> color_e
 
     Ok(())
 }
+
+#[tokio::test]
+async fn regression_move_files_uses_one_batch_write() -> color_eyre::Result<()> {
+    use my_axum::{
+        core::db::query_counter, dto::file_dto::FileMoveDTO, use_case::file::move_file_use_case,
+    };
+    let app = TestApp::spawn_db_only().await;
+    let context = Context::builder(app.begin_transaction().await).build();
+    let user_id = Uuid::now_v7();
+    let folder = folder_repository::create(&context, user_id, None, "Docs").await?;
+    let mut ids = vec![];
+    for key in ["first", "second", "third"] {
+        let file = upload_repository::create(
+            &context,
+            NewUpload {
+                user_id,
+                kind: "file".into(),
+                object_key: key.into(),
+                folder_id: Some(folder.id),
+                status: "attached".into(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        ids.push(file.id);
+    }
+    let count = query_counter::scope(async {
+        move_file_use_case::execute(
+            &context,
+            user_id,
+            FileMoveDTO {
+                file_ids: ids.clone(),
+                folder_ids: vec![],
+                target_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        query_counter::current()
+    })
+    .await;
+    assert_eq!(count, 3); // Load files and folders, then update all files.
+    for id in ids {
+        assert_eq!(
+            upload_repository::find_by_id(&context, id)
+                .await?
+                .unwrap()
+                .folder_id,
+            None
+        );
+    }
+    Ok(())
+}

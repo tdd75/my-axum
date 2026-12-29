@@ -244,6 +244,7 @@ mod update_user_tests {
 
     #[tokio::test]
     async fn test_update_user_success() {
+        use my_axum::repository::auth::{email_verify_code_repository, password_reset_repository};
         // Arrange
         let test_app = TestApp::spawn_app().await;
         let client = Client::new();
@@ -263,6 +264,18 @@ mod update_user_tests {
                 .await
                 .unwrap()
                 .data;
+            assert!(
+                email_verify_code_repository::find_by_user_id(&context, user_to_update.id)
+                    .await?
+                    .is_some()
+            );
+            password_reset_repository::create(
+                &context,
+                user_to_update.id,
+                "123456".into(),
+                "2099-01-01T00:00:00Z".into(),
+            )
+            .await?;
             let _: () = context.commit().await?;
             Ok::<(std::string::String, Uuid), color_eyre::Report>((access_token, user_to_update.id))
         }
@@ -270,6 +283,7 @@ mod update_user_tests {
         .unwrap();
 
         let payload = json!({
+            "email": "updated@example.com",
             "first_name": "Updated",
             "last_name": "Name"
         });
@@ -295,6 +309,20 @@ mod update_user_tests {
             "Updated"
         );
         assert_eq!(result.get("last_name").unwrap().as_str().unwrap(), "Name");
+        assert_eq!(result["email"], "updated@example.com");
+        let context = Context::builder(test_app.begin_transaction().await).build();
+        assert!(
+            email_verify_code_repository::find_by_user_id(&context, user_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            password_reset_repository::find_by_user_id(&context, user_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]

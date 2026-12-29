@@ -30,7 +30,7 @@ pub async fn execute(
                 )
             })?;
     if upload.status == UPLOAD_STATUS_EXPORTING {
-        upload_repository::update(
+        upload_repository::apply_changes(
             context,
             upload.id,
             UploadChangeset::default().status(UPLOAD_STATUS_CANCELLED.to_string()),

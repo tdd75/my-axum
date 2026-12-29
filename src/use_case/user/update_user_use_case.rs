@@ -42,8 +42,8 @@ pub async fn execute(
                     user_service::validate_unique_email(context, &email, Some(id)).await?;
                     if email != existing_user.email {
                         changes = changes.email_verified_at(None);
+                        changes = changes.email(email);
                     }
-                    changes = changes.email(email);
                 }
             }
             "first_name" => changes = changes.first_name(dto.first_name.clone()),
@@ -62,6 +62,10 @@ pub async fn execute(
     let user_model = user_repository::update(context, id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
+
+    if existing_user.email != user_model.email {
+        user_service::invalidate_email_codes(context, id).await?;
+    }
 
     let user_dto = user_service::admin_dto(context, &user_model).await?;
 

@@ -13,7 +13,7 @@ use crate::{
 
 pub async fn execute(context: &Context, id: Uuid) -> Result<ResponseDTO<()>, ErrorDTO> {
     let upload = upload_service::find_attached(context, id, UploadKind::File).await?;
-    upload_repository::update(
+    upload_repository::apply_changes(
         context,
         upload.id,
         UploadChangeset::default().share_token(None),

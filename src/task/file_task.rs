@@ -495,7 +495,7 @@ pub async fn generate_thumbnail(db: Db, storage: &Storage, upload_id: Uuid) -> e
     if let Some(key) = storyboard_key {
         changes = changes.storyboard_key(Some(key));
     }
-    upload_repository::update(&context, upload.id, changes).await?;
+    upload_repository::apply_changes(&context, upload.id, changes).await?;
     context.commit().await?;
     Ok(())
 }

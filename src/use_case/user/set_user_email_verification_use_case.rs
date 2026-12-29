@@ -9,7 +9,6 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::user_dto::{UserDTO, UserEmailVerificationDTO},
-    repository::user_repository,
     service::user_service,
 };
 
@@ -25,9 +24,7 @@ pub async fn execute(
     } else if user.email_verified_at.is_none() {
         changes = changes.email_verified_at(Some(now_rfc3339()));
     }
-    let user = user_repository::update(context, user.id, changes)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    let user = user_service::update_for_email(context, &user, changes).await?;
     Ok(ResponseDTO::new(
         StatusCode::OK,
         user_service::admin_dto(context, &user).await?,

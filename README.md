@@ -202,7 +202,7 @@ WebAuthn passkeys use the `APP_URL` host as the relying party ID, so they only w
 
 ### Email Verification
 
-Registering, admin-created users, unconfirmed sign-ins and `resend-verification` email a 6-digit code (valid 24 hours). The email's button opens `{APP_URL}/auth/verify-email?email=...&code=...`, which posts the same code to `POST /api/v1/auth/verify-email-code/`, so the code and the link are one credential. Profiles expose `email_verified`. Uploads of `kind: "file"` need a verified email, admins included; changing a user's email clears the verification.
+Registering, admin-created users, unconfirmed sign-ins and `resend-verification` email a 6-digit code (valid 24 hours). The email's button opens `{APP_URL}/auth/verify-email?email=...&code=...`, which posts the same code to `POST /api/v1/auth/verify-email-code/`, so the code and the link are one credential. Profiles expose `email_verified`. Uploads of `kind: "file"` need a verified email, admins included; changing a user's email clears verification and invalidates pending verification and password reset codes. If the address changes while an email-based update is in progress, the update returns `409 Conflict`.
 
 ### File Uploads
 

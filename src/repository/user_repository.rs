@@ -269,7 +269,31 @@ pub async fn create(context: &Context, new: NewUser) -> Result<User> {
 }
 
 pub async fn update(context: &Context, id: Uuid, changes: UserChangeset) -> Result<User> {
-    let mut query = User::filter(User::fields().id().eq(id))
+    update_matching(context, id, None, changes)
+        .await?
+        .ok_or_else(|| eyre::eyre!("User not found"))
+}
+
+pub async fn update_if_email_matches(
+    context: &Context,
+    user: &User,
+    changes: UserChangeset,
+) -> Result<Option<User>> {
+    update_matching(context, user.id, Some(&user.email), changes).await
+}
+
+async fn update_matching(
+    context: &Context,
+    id: Uuid,
+    expected_email: Option<&str>,
+    changes: UserChangeset,
+) -> Result<Option<User>> {
+    let mut selection = User::filter(User::fields().id().eq(id));
+    if let Some(email) = expected_email {
+        selection = selection.filter(User::fields().email().eq(email));
+    }
+    let mut query = selection
+        .clone()
         .update()
         .updated_at(Some(now_rfc3339()))
         .updated_user_id(context.user.as_ref().map(|u| u.id));
@@ -310,9 +334,8 @@ pub async fn update(context: &Context, id: Uuid, changes: UserChangeset) -> Resu
         query = query.storage_quota_bytes(value);
     }
     query.exec(&mut context.txn()).await?;
-    find_by_id(context, id)
-        .await?
-        .ok_or_else(|| eyre::eyre!("User not found"))
+    // Toasty's update builder returns (), so reload with the same guard.
+    Ok(selection.first().exec(&mut context.txn()).await?)
 }
 
 fn apply_query_order(query: Query<List<User>>, params: &UserSearchParams<'_>) -> Query<List<User>> {

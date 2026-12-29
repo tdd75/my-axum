@@ -9,10 +9,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::file_dto::FileMoveDTO,
-    repository::{
-        folder_repository,
-        upload_repository::{self, UploadChangeset},
-    },
+    repository::{folder_repository, upload_repository},
     service::folder_service,
 };
 
@@ -55,15 +52,9 @@ pub async fn execute(
         ));
     }
 
-    for upload in uploads {
-        upload_repository::update(
-            context,
-            upload.id,
-            UploadChangeset::default().folder_id(dto.target_id),
-        )
+    upload_repository::move_attached_files(context, user_id, &dto.file_ids, dto.target_id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    }
     for folder in moving {
         folder_repository::update_parent(context, folder, dto.target_id)
             .await

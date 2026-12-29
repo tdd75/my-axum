@@ -29,6 +29,7 @@ auth:
   refresh_token_invalid: "Refresh token không hợp lệ hoặc đã hết hạn"
   refresh_token_required: "Refresh token là bắt buộc"
   access_token_not_found: "Không tìm thấy access token"
+  email_changed: "Địa chỉ email đã thay đổi. Vui lòng thử lại."
   invalid_email_or_otp: "Email hoặc mã OTP không hợp lệ"
   otp_expired: "Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới."
   otp_max_attempts_exceeded: "Đã vượt quá số lần thử (%{max}). Vui lòng yêu cầu mã OTP mới."

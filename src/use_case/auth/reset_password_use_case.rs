@@ -5,7 +5,6 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::auth_dto::ResetPasswordDTO,
-    repository::user_repository,
     service::{
         auth::{session_service, verification_service},
         user_service,
@@ -26,9 +25,7 @@ pub async fn execute(
         .map_err(ErrorDTO::map_internal_error)?;
     let changes = UserChangeset::default().password(hash);
     let user_id = user.id;
-    let user = user_repository::update(context, user.id, changes)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    let user = user_service::update_for_email(context, &user, changes).await?;
     // The emailed code proved ownership.
     if user.email_verified_at.is_none() {
         user_service::confirm_email(context, user).await?;

@@ -29,6 +29,7 @@ auth:
   refresh_token_invalid: "Refresh token is invalid or expired"
   refresh_token_required: "Refresh token is required"
   access_token_not_found: "Access token not found"
+  email_changed: "The email address has changed. Please try again."
   invalid_email_or_otp: "Invalid email or OTP code"
   otp_expired: "OTP code has expired. Please request a new one."
   otp_max_attempts_exceeded: "Maximum attempts (%{max}) exceeded. Please request a new OTP code."

@@ -275,12 +275,7 @@ pub async fn delete_user(context: &Context, user_id: Uuid) -> Result<(), ErrorDT
     crate::repository::feedback_repository::delete_by_user_id(context, user_id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    password_reset_repository::delete_by_user_id(context, user_id)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
-    email_verify_code_repository::delete_by_user_id(context, user_id)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    invalidate_email_codes(context, user_id).await?;
     passkey_repository::delete_by_user_id(context, user_id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
@@ -337,12 +332,37 @@ async fn replace_verify_code(context: &Context, user_id: Uuid) -> Result<String,
     Ok(code)
 }
 
+pub async fn invalidate_email_codes(context: &Context, user_id: Uuid) -> Result<(), ErrorDTO> {
+    password_reset_repository::delete_by_user_id(context, user_id)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
+    email_verify_code_repository::delete_by_user_id(context, user_id)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
+    Ok(())
+}
+
+/// Bind an email-based proof to the address that was checked.
+pub async fn update_for_email(
+    context: &Context,
+    user: &User,
+    changes: UserChangeset,
+) -> Result<User, ErrorDTO> {
+    user_repository::update_if_email_matches(context, user, changes)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?
+        .ok_or_else(|| {
+            ErrorDTO::new(
+                StatusCode::CONFLICT,
+                t!("auth.email_changed", locale = &context.locale).to_string(),
+            )
+        })
+}
+
 /// Marks the email confirmed, drops the pending code and sends the welcome email.
 pub async fn confirm_email(context: &Context, user: User) -> Result<User, ErrorDTO> {
     let changes = UserChangeset::default().email_verified_at(Some(now_rfc3339()));
-    let user = user_repository::update(context, user.id, changes)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    let user = update_for_email(context, &user, changes).await?;
     email_verify_code_repository::delete_by_user_id(context, user.id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;

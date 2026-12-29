@@ -66,7 +66,7 @@ async fn generate_thumbnails(
         }
         match file_task::store_thumbnail(storage, &upload).await {
             Ok(Some(key)) => {
-                upload_repository::update(
+                upload_repository::apply_changes(
                     context,
                     upload.id,
                     UploadChangeset::default().thumbnail_key(Some(key)),
@@ -91,7 +91,7 @@ async fn generate_thumbnails(
         }
         match file_task::store_storyboard(storage, &upload).await {
             Ok(Some(key)) => {
-                upload_repository::update(
+                upload_repository::apply_changes(
                     context,
                     upload.id,
                     UploadChangeset::default().storyboard_key(Some(key)),

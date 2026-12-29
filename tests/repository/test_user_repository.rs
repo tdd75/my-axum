@@ -1060,3 +1060,26 @@ async fn test_search_nullable_field_filters() -> Result<(), color_eyre::Report> 
 
     Ok(())
 }
+
+#[tokio::test]
+async fn regression_stale_email_cannot_confirm_new_address() -> color_eyre::Result<()> {
+    let app = TestApp::spawn_db_only().await;
+    let context = Context::builder(app.begin_transaction().await).build();
+    let user =
+        user_repository::create(&context, new_user("old@example.com", None, None, None)).await?;
+    let id = user.id;
+    user_repository::update(
+        &context,
+        id,
+        UserChangeset::default().email("new@example.com".into()),
+    )
+    .await?;
+    let err = my_axum::service::user_service::confirm_email(&context, user)
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, axum::http::StatusCode::CONFLICT);
+    let current = user_repository::find_by_id(&context, id).await?.unwrap();
+    assert_eq!(current.email, "new@example.com");
+    assert!(current.email_verified_at.is_none());
+    Ok(())
+}

@@ -93,9 +93,7 @@ pub async fn sign_in(
                 if user.google_linked_at.is_none() {
                     changes = changes.google_linked_at(now);
                 }
-                user = user_repository::update(context, user.id, changes)
-                    .await
-                    .map_err(ErrorDTO::map_internal_error)?;
+                user = user_service::update_for_email(context, &user, changes).await?;
             }
             user
         }

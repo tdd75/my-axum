@@ -1,7 +1,7 @@
+use crate::core::db::filter::FieldFilter;
 use axum::http::StatusCode;
 
 use crate::{
-    constant::UploadKind,
     core::{
         context::Context,
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
@@ -44,11 +44,12 @@ pub async fn execute(
         .collect();
     folders.sort_by_key(|folder| folder.name.to_lowercase());
 
-    let mut uploads = upload_repository::find_attached_in_folder(
+    let mut uploads = upload_repository::find_many(
         context,
-        shared.root.user_id,
-        UploadKind::File.as_ref(),
-        Some(folder_id),
+        upload_repository::UploadFilter {
+            folder_id: FieldFilter::Value(folder_id),
+            ..upload_service::attached_files(shared.root.user_id)
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

@@ -188,7 +188,7 @@ async fn create_or_promote_admin(
         email_verified_at,
         ..Default::default()
     };
-    user_repository::create(context, admin)
+    user_service::create(context, admin)
         .await
         .map_err(RunbookError::internal_error)?;
 

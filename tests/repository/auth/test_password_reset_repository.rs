@@ -153,9 +153,12 @@ mod password_reset_repository_tests {
         .await
         .unwrap();
 
-        password_reset_repository::delete_expired(&context)
-            .await
-            .unwrap();
+        password_reset_repository::delete_by_expires_at_before(
+            &context,
+            &my_axum::util::time::now_rfc3339(),
+        )
+        .await
+        .unwrap();
 
         assert!(
             password_reset_repository::find_by_token(&context, "expired_token")
@@ -271,9 +274,12 @@ mod password_reset_repository_tests {
     async fn test_delete_expired_with_no_expired_tokens() {
         let test_app = TestApp::spawn_app().await;
         let context = Context::builder(test_app.begin_transaction().await).build();
-        password_reset_repository::delete_expired(&context)
-            .await
-            .unwrap();
+        password_reset_repository::delete_by_expires_at_before(
+            &context,
+            &my_axum::util::time::now_rfc3339(),
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

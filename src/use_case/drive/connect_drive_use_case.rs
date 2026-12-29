@@ -58,7 +58,7 @@ pub async fn execute(
         .map_err(ErrorDTO::map_internal_error)?;
     match stored {
         Some(account) => {
-            drive_account_repository::update_credentials(context, account, email, sealed)
+            drive_account_repository::update(context, account, email, sealed)
                 .await
                 .map_err(ErrorDTO::map_internal_error)?;
         }

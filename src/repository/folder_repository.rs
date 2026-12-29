@@ -49,33 +49,32 @@ pub async fn find_by_share_token(context: &Context, token: &str) -> Result<Optio
         .await?)
 }
 
-pub async fn update_share_token(
-    context: &Context,
-    mut folder: Folder,
-    share_token: Option<String>,
-) -> Result<Folder> {
-    let mut txn = context.txn();
-    folder
-        .update()
-        .share_token(share_token)
-        .exec(&mut txn)
-        .await?;
-    Ok(folder)
+#[derive(Default)]
+pub struct FolderChangeset {
+    pub name: Option<String>,
+    pub parent_id: Option<Option<Uuid>>,
+    pub share_token: Option<Option<String>>,
 }
 
-pub async fn update_name(context: &Context, mut folder: Folder, name: &str) -> Result<Folder> {
-    let mut txn = context.txn();
-    folder.update().name(nfc(name)).exec(&mut txn).await?;
-    Ok(folder)
-}
-
-pub async fn update_parent(
+pub async fn update(
     context: &Context,
     mut folder: Folder,
-    parent_id: Option<Uuid>,
+    changes: FolderChangeset,
 ) -> Result<Folder> {
-    let mut txn = context.txn();
-    folder.update().parent_id(parent_id).exec(&mut txn).await?;
+    if changes.name.is_none() && changes.parent_id.is_none() && changes.share_token.is_none() {
+        return Ok(folder);
+    }
+    let mut query = folder.update();
+    if let Some(name) = changes.name {
+        query = query.name(nfc(&name));
+    }
+    if let Some(parent) = changes.parent_id {
+        query = query.parent_id(parent);
+    }
+    if let Some(token) = changes.share_token {
+        query = query.share_token(token);
+    }
+    query.exec(&mut context.txn()).await?;
     Ok(folder)
 }
 

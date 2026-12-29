@@ -118,7 +118,17 @@ pub async fn continue_session(
         return open_session(context, user_id, remember, headers).await;
     };
     let id = session.id;
-    user_session_repository::touch(context, session, seen_session(user_id, headers))
+    let seen = seen_session(user_id, headers);
+    let changes = user_session_repository::SessionChangeset {
+        device_info: seen.device_info,
+        ip_address: seen.ip_address,
+        // Preserve the previous city when the request has no location.
+        city: seen.country.is_some().then_some(seen.city),
+        country: seen.country,
+        last_active_at: now_rfc3339(),
+        expires_at: seen.expires_at,
+    };
+    user_session_repository::update(context, session, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     let (access, refresh) = generate_session_tokens(user_id, Some(id), remember)?;
@@ -264,4 +274,22 @@ pub async fn authenticate(
     }
 
     Ok((user, claims.sid))
+}
+
+pub async fn active_sessions(
+    context: &Context,
+    user_id: Uuid,
+) -> color_eyre::Result<Vec<crate::model::auth::user_session::UserSession>> {
+    user_session_repository::find_many(context, user_id, &now_rfc3339()).await
+}
+
+pub async fn shorten_refresh_expiry(
+    context: &Context,
+    token: RefreshToken,
+    expires_at: &str,
+) -> color_eyre::Result<()> {
+    if token.expires_at.as_str() > expires_at {
+        refresh_token_repository::update_expires_at(context, token, expires_at).await?;
+    }
+    Ok(())
 }

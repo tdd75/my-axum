@@ -1,4 +1,5 @@
 use crate::util::time::format_rfc3339;
+use crate::util::time::now_rfc3339;
 use axum::http::{HeaderMap, StatusCode};
 use jiff::{SignedDuration, Timestamp};
 use rust_i18n::t;
@@ -55,21 +56,22 @@ pub async fn execute(
     session_service::ensure_active(&user, StatusCode::UNAUTHORIZED, &context.locale)?;
 
     // Check if refresh token exists and is valid in database
-    let record = refresh_token_repository::find_by_user_and_token(context, user.id, &refresh_token)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?
-        .ok_or_else(|| {
-            ErrorDTO::new(
-                StatusCode::UNAUTHORIZED,
-                t!("auth.refresh_token_invalid", locale = &context.locale).to_string(),
-            )
-        })?;
+    let record =
+        refresh_token_repository::find_one(context, user.id, &refresh_token, &now_rfc3339())
+            .await
+            .map_err(ErrorDTO::map_internal_error)?
+            .ok_or_else(|| {
+                ErrorDTO::new(
+                    StatusCode::UNAUTHORIZED,
+                    t!("auth.refresh_token_invalid", locale = &context.locale).to_string(),
+                )
+            })?;
 
     // Parallel requests and tabs may refresh with the same token, so it lives on briefly.
     let session_id = record.session_id;
     let grace_end =
         format_rfc3339(Timestamp::now() + SignedDuration::from_secs(REUSE_GRACE_SECONDS));
-    refresh_token_repository::expire_by(context, record, &grace_end)
+    session_service::shorten_refresh_expiry(context, record, &grace_end)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

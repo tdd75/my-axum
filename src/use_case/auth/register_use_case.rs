@@ -5,7 +5,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::auth_dto::RegisterDTO,
-    repository::user_repository::{self, NewUser},
+    repository::user_repository::NewUser,
     service::{auth::verification_service, user_service},
     util::auth::password::hash_password_string,
 };
@@ -52,7 +52,7 @@ pub async fn execute(
         phone,
         ..Default::default()
     };
-    let user = user_repository::create(context, user)
+    let user = user_service::create(context, user)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

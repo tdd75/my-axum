@@ -3,7 +3,7 @@ use rust_i18n::t;
 use uuid::Uuid;
 
 use crate::{
-    constant::UploadKind,
+    constant::{UPLOAD_STATUS_ATTACHED, UploadKind},
     core::{
         context::Context,
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
@@ -21,14 +21,16 @@ pub async fn execute(
 ) -> Result<ResponseDTO<()>, ErrorDTO> {
     folder_service::ensure_target(context, dto.target_id).await?;
 
-    let uploads = upload_repository::find_attached_by_ids(
-        context,
-        user_id,
-        UploadKind::File.as_ref(),
-        &dto.file_ids,
-    )
-    .await
-    .map_err(ErrorDTO::map_internal_error)?;
+    let filter = upload_repository::UploadFilter {
+        ids: Some(&dto.file_ids),
+        user_id: Some(user_id),
+        kind: Some(UploadKind::File.as_ref()),
+        statuses: Some(&[UPLOAD_STATUS_ATTACHED]),
+        ..Default::default()
+    };
+    let uploads = upload_repository::find_many(context, filter)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
     let folders = folder_repository::find_by_user(context, user_id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
@@ -52,13 +54,24 @@ pub async fn execute(
         ));
     }
 
-    upload_repository::move_attached_files(context, user_id, &dto.file_ids, dto.target_id)
+    upload_repository::update_many(
+        context,
+        filter,
+        upload_repository::UploadChangeset::default().folder_id(dto.target_id),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
+    for folder in moving {
+        folder_repository::update(
+            context,
+            folder,
+            folder_repository::FolderChangeset {
+                parent_id: Some(dto.target_id),
+                ..Default::default()
+            },
+        )
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    for folder in moving {
-        folder_repository::update_parent(context, folder, dto.target_id)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
     }
     Ok(ResponseDTO::new(StatusCode::NO_CONTENT, ()))
 }

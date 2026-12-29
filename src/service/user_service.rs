@@ -1,4 +1,5 @@
 use crate::repository::user_repository::UserChangeset;
+use crate::service::upload_usage_service;
 use crate::util::time::{format_rfc3339, now_rfc3339};
 use regex::Regex;
 use rust_i18n::t;
@@ -115,11 +116,12 @@ pub async fn model_to_dto(context: &Context, user: &User) -> Result<UserDTO, Err
 /// Everything an admin sees on one user: profile, storage and sign-in state.
 pub async fn admin_dto(context: &Context, user: &User) -> Result<UserDTO, ErrorDTO> {
     let mut dto = model_to_dto(context, user).await?;
-    let usage = upload_repository::usage_by_users(context, &[user.id], UploadKind::File.as_ref())
-        .await
-        .map_err(ErrorDTO::map_internal_error)?
-        .remove(&user.id)
-        .unwrap_or_default();
+    let usage =
+        upload_usage_service::usage_by_users(context, &[user.id], UploadKind::File.as_ref())
+            .await
+            .map_err(ErrorDTO::map_internal_error)?
+            .remove(&user.id)
+            .unwrap_or_default();
     dto.storage = Some(UserStorageDTO {
         file_count: usage.file_count,
         used_bytes: usage.used_bytes,
@@ -129,11 +131,10 @@ pub async fn admin_dto(context: &Context, user: &User) -> Result<UserDTO, ErrorD
     let passkeys = passkey_repository::find_by_user(context, user.id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    let session_count =
-        crate::repository::auth::user_session_repository::find_active_by_user(context, user.id)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?
-            .len();
+    let session_count = crate::service::auth::session_service::active_sessions(context, user.id)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?
+        .len();
     dto.security = Some(UserSecurityDTO {
         passkey_count: passkeys.len(),
         session_count,
@@ -348,15 +349,22 @@ pub async fn update_for_email(
     user: &User,
     changes: UserChangeset,
 ) -> Result<User, ErrorDTO> {
-    user_repository::update_if_email_matches(context, user, changes)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?
-        .ok_or_else(|| {
-            ErrorDTO::new(
-                StatusCode::CONFLICT,
-                t!("auth.email_changed", locale = &context.locale).to_string(),
-            )
-        })
+    user_repository::update_one(
+        context,
+        user_repository::UserFilter {
+            id: user.id,
+            email: Some(&user.email),
+        },
+        changes,
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?
+    .ok_or_else(|| {
+        ErrorDTO::new(
+            StatusCode::CONFLICT,
+            t!("auth.email_changed", locale = &context.locale).to_string(),
+        )
+    })
 }
 
 /// Marks the email confirmed, drops the pending code and sends the welcome email.
@@ -467,4 +475,20 @@ pub async fn send_verification_email(context: &Context, user: &User) -> Result<(
     })?;
 
     Ok(())
+}
+
+pub async fn create(
+    context: &Context,
+    mut new: user_repository::NewUser,
+) -> color_eyre::Result<User> {
+    if new.role.is_empty() {
+        new.role = crate::constant::ROLE_USER.to_string();
+    }
+    new.display_name = Some(crate::model::user::resolve_display_name(
+        &new.display_name,
+        &new.first_name,
+        &new.last_name,
+        &new.email,
+    ));
+    user_repository::create(context, new).await
 }

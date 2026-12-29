@@ -1,4 +1,8 @@
+use crate::constant::UPLOAD_STATUS_EXPORTING;
+use crate::repository::upload_repository::UploadFilter;
+use crate::service::upload_usage_service;
 use crate::util::time::format_rfc3339;
+
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -191,7 +195,7 @@ pub async fn check_quota(
     let Some(quota) = quota_for(user, kind) else {
         return Ok(());
     };
-    let used = upload_repository::used_bytes(context, user.id, kind.as_ref())
+    let used = upload_usage_service::used_bytes(context, user.id, kind.as_ref())
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     if used + size > quota {
@@ -303,4 +307,32 @@ pub async fn download_expiry(context: &Context) -> Result<Duration, ErrorDTO> {
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     Ok(Duration::from_secs(minutes as u64 * 60))
+}
+
+pub fn attached_files(user_id: Uuid) -> UploadFilter<'static> {
+    UploadFilter {
+        user_id: Some(user_id),
+        kind: Some(UploadKind::File.as_ref()),
+        statuses: Some(&[UPLOAD_STATUS_ATTACHED]),
+        ..Default::default()
+    }
+}
+
+pub async fn unfinished_exports(
+    context: &Context,
+    user_id: Uuid,
+) -> color_eyre::Result<Vec<Upload>> {
+    let mut exports = upload_repository::find_many(
+        context,
+        UploadFilter {
+            user_id: Some(user_id),
+            kind: Some(UPLOAD_KIND_EXPORT),
+            statuses: Some(&[UPLOAD_STATUS_EXPORTING]),
+            created_after: Some(&export_running_since()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    exports.reverse();
+    Ok(exports)
 }

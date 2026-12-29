@@ -1,4 +1,5 @@
 use crate::util::time::format_rfc3339;
+use crate::util::time::now_rfc3339;
 use axum::http::StatusCode;
 use rust_i18n::t;
 use serde::{Serialize, de::DeserializeOwned};
@@ -60,15 +61,25 @@ pub async fn take_challenge<T: DeserializeOwned>(
     context: &Context,
     token: &str,
 ) -> Result<(Option<Uuid>, T), ErrorDTO> {
-    let challenge = passkey_challenge_repository::take(context, token)
+    let challenge = passkey_challenge_repository::find_by_token(context, token)
         .await
-        .map_err(ErrorDTO::map_internal_error)?
-        .ok_or_else(|| {
-            ErrorDTO::new(
-                StatusCode::BAD_REQUEST,
-                t!("passkey.expired", locale = &context.locale).to_string(),
-            )
-        })?;
-    let state = serde_json::from_str(&challenge.state).map_err(ErrorDTO::map_internal_error)?;
-    Ok((challenge.user_id, state))
+        .map_err(ErrorDTO::map_internal_error)?;
+    let expired = || {
+        ErrorDTO::new(
+            StatusCode::BAD_REQUEST,
+            t!("passkey.expired", locale = &context.locale).to_string(),
+        )
+    };
+    let mut challenge = challenge.ok_or_else(expired)?;
+    let is_expired = challenge.expires_at < now_rfc3339();
+    let user_id = challenge.user_id;
+    let state = std::mem::take(&mut challenge.state);
+    passkey_challenge_repository::delete(context, challenge)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
+    if is_expired {
+        return Err(expired());
+    }
+    let state = serde_json::from_str(&state).map_err(ErrorDTO::map_internal_error)?;
+    Ok((user_id, state))
 }

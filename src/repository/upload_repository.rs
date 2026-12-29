@@ -1,5 +1,5 @@
 use crate::util::time::now_rfc3339;
-use std::collections::HashMap;
+
 use uuid::Uuid;
 
 use color_eyre::{Result, eyre};
@@ -113,10 +113,9 @@ pub async fn find_by_object_key(context: &Context, object_key: &str) -> Result<O
     let mut txn = context.txn();
     Ok(Query::<List<Upload>>::all()
         .filter(Upload::fields().object_key().eq(object_key))
+        .first()
         .exec(&mut txn)
-        .await?
-        .into_iter()
-        .next())
+        .await?)
 }
 
 pub async fn find_by_share_token(context: &Context, token: &str) -> Result<Option<Upload>> {
@@ -135,37 +134,81 @@ pub async fn find_by_user(context: &Context, user_id: Uuid) -> Result<Vec<Upload
         .await?)
 }
 
-pub async fn find_stale(
-    context: &Context,
-    status: &str,
-    created_before: &str,
-) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().status().eq(status))
-        .filter(Upload::fields().created_at().lt(created_before))
-        .exec(&mut txn)
-        .await?)
+#[derive(Default, Clone, Copy)]
+pub struct UploadFilter<'a> {
+    pub ids: Option<&'a [Uuid]>,
+    pub user_id: Option<Uuid>,
+    pub user_ids: Option<&'a [Uuid]>,
+    pub kind: Option<&'a str>,
+    pub statuses: Option<&'a [&'a str]>,
+    pub folder_ids: Option<&'a [Uuid]>,
+    pub folder_id: FieldFilter<Uuid>,
+    pub share_token: FieldFilter<&'a str>,
+    pub thumbnail_key: FieldFilter<&'a str>,
+    pub storyboard_key: FieldFilter<&'a str>,
+    pub created_before: Option<&'a str>,
+    pub created_after: Option<&'a str>,
 }
 
-/// The user's exports queued or running since `created_after`, oldest first.
-pub async fn find_unfinished_exports(
-    context: &Context,
-    user_id: Uuid,
-    kind: &str,
-    status: &str,
-    created_after: &str,
-) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    let mut uploads = Query::<List<Upload>>::all()
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(Upload::fields().status().eq(status))
-        .filter(Upload::fields().created_at().gt(created_after))
-        .exec(&mut txn)
-        .await?;
-    uploads.sort_by_key(|upload| upload.id);
-    Ok(uploads)
+impl UploadFilter<'_> {
+    fn matches_nothing(&self) -> bool {
+        self.ids == Some(&[])
+            || self.folder_ids == Some(&[])
+            || self.user_ids == Some(&[])
+            || self.statuses == Some(&[])
+    }
+
+    fn query(&self) -> Query<List<Upload>> {
+        let mut query = Query::<List<Upload>>::all();
+        let fields = Upload::fields();
+        if let Some(ids) = self.ids {
+            query = query.filter(fields.id().in_list(ids.to_vec()));
+        }
+        if let Some(id) = self.user_id {
+            query = query.filter(fields.user_id().eq(id));
+        }
+        if let Some(ids) = self.user_ids {
+            query = query.filter(fields.user_id().in_list(ids.to_vec()));
+        }
+        if let Some(kind) = self.kind {
+            query = query.filter(fields.kind().eq(kind));
+        }
+        if let Some(statuses) = self.statuses {
+            query = query.filter(
+                fields
+                    .status()
+                    .in_list(statuses.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
+            );
+        }
+        if let Some(ids) = self.folder_ids {
+            query = query.filter(
+                fields
+                    .folder_id()
+                    .in_list(ids.iter().copied().map(Some).collect::<Vec<_>>()),
+            );
+        }
+        if let Some(before) = self.created_before {
+            query = query.filter(fields.created_at().lt(before));
+        }
+        if let Some(after) = self.created_after {
+            query = query.filter(fields.created_at().gt(after));
+        }
+        query = self.folder_id.apply_eq(query, fields.folder_id());
+        query = self.share_token.apply_eq(query, fields.share_token());
+        query = self.thumbnail_key.apply_eq(query, fields.thumbnail_key());
+        self.storyboard_key.apply_eq(query, fields.storyboard_key())
+    }
+}
+
+pub async fn find_many(context: &Context, filter: UploadFilter<'_>) -> Result<Vec<Upload>> {
+    if filter.matches_nothing() {
+        return Ok(Vec::new());
+    }
+    Ok(filter
+        .query()
+        .order_by(Upload::fields().id().desc())
+        .exec(&mut context.txn())
+        .await?)
 }
 
 pub async fn update(context: &Context, id: Uuid, changes: UploadChangeset) -> Result<Upload> {
@@ -176,8 +219,28 @@ pub async fn update(context: &Context, id: Uuid, changes: UploadChangeset) -> Re
 }
 
 pub async fn apply_changes(context: &Context, id: Uuid, changes: UploadChangeset) -> Result<()> {
-    if !changes.is_empty() {
-        let mut query = Upload::filter(Upload::fields().id().eq(id)).update();
+    update_many(
+        context,
+        UploadFilter {
+            ids: Some(&[id]),
+            ..Default::default()
+        },
+        changes,
+    )
+    .await
+}
+
+/// Require explicit target IDs for writes. Other filters restrict those IDs further.
+pub async fn update_many(
+    context: &Context,
+    filter: UploadFilter<'_>,
+    changes: UploadChangeset,
+) -> Result<()> {
+    filter
+        .ids
+        .ok_or_else(|| eyre::eyre!("Missing upload IDs"))?;
+    if !filter.matches_nothing() && !changes.is_empty() {
+        let mut query = <Upload as toasty::schema::Model>::wrap_query(filter.query()).update();
         if let Some(value) = changes.folder_id {
             query = query.folder_id(value);
         }
@@ -224,8 +287,7 @@ pub enum UploadOrderByField {
 
 #[derive(Default)]
 pub struct UploadSearchParams<'a> {
-    pub folder_id: FieldFilter<Uuid>,
-    pub share_token: FieldFilter<&'a str>,
+    pub filter: UploadFilter<'a>,
     pub name: Option<&'a str>,
     pub extensions: &'a [&'a str],
     pub content_type_prefixes: Option<&'a [&'a str]>,
@@ -234,27 +296,15 @@ pub struct UploadSearchParams<'a> {
     pub page_size: Option<u64>,
 }
 
-pub async fn search_by_user(
+pub async fn search(
     context: &Context,
-    user_id: Uuid,
-    kind: &str,
     params: &UploadSearchParams<'_>,
 ) -> Result<(Vec<Upload>, usize)> {
     let mut txn = context.txn();
-    let mut query = Query::<List<Upload>>::all()
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        );
-    query = params
-        .folder_id
-        .apply_eq(query, Upload::fields().folder_id());
-    query = params
-        .share_token
-        .apply_eq(query, Upload::fields().share_token());
+    if params.filter.matches_nothing() {
+        return Ok((Vec::new(), 0));
+    }
+    let mut query = params.filter.query();
     if let Some(prefixes) = params.content_type_prefixes {
         let matches = prefixes
             .iter()
@@ -334,249 +384,4 @@ pub async fn delete(context: &Context, upload: Upload) -> Result<()> {
     let mut txn = context.txn();
     upload.delete().exec(&mut txn).await?;
     Ok(())
-}
-
-fn attached_by_ids(user_id: Uuid, kind: &str, ids: &[Uuid]) -> toasty::stmt::Expr<bool> {
-    Upload::fields()
-        .id()
-        .in_list(ids.to_vec())
-        .and(Upload::fields().user_id().eq(user_id))
-        .and(Upload::fields().kind().eq(kind))
-        .and(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        )
-}
-
-pub async fn move_attached_files(
-    context: &Context,
-    user_id: Uuid,
-    ids: &[Uuid],
-    target: Option<Uuid>,
-) -> Result<()> {
-    if !ids.is_empty() {
-        Upload::filter(attached_by_ids(
-            user_id,
-            crate::constant::UploadKind::File.as_ref(),
-            ids,
-        ))
-        .update()
-        .folder_id(target)
-        .exec(&mut context.txn())
-        .await?;
-    }
-    Ok(())
-}
-
-pub async fn find_attached_by_ids(
-    context: &Context,
-    user_id: Uuid,
-    kind: &str,
-    ids: &[Uuid],
-) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(attached_by_ids(user_id, kind, ids))
-        .order_by(Upload::fields().id().desc())
-        .exec(&mut txn)
-        .await?)
-}
-
-pub async fn find_attached_in_folders(
-    context: &Context,
-    user_id: Uuid,
-    kind: &str,
-    folder_ids: &[Uuid],
-) -> Result<Vec<Upload>> {
-    if folder_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        )
-        .filter(
-            Upload::fields()
-                .folder_id()
-                .in_list(folder_ids.iter().map(|id| Some(*id)).collect::<Vec<_>>()),
-        )
-        .exec(&mut txn)
-        .await?)
-}
-
-/// Attached uploads directly inside one folder; `None` is the top level.
-pub async fn find_attached_in_folder(
-    context: &Context,
-    user_id: Uuid,
-    kind: &str,
-    folder_id: Option<Uuid>,
-) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    let query = Query::<List<Upload>>::all()
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        );
-    let query = match folder_id {
-        Some(id) => query.filter(Upload::fields().folder_id().eq(Some(id))),
-        None => query.filter(Upload::fields().folder_id().is_none()),
-    };
-    Ok(query.exec(&mut txn).await?)
-}
-
-pub async fn find_attached_without_thumbnail(context: &Context, kind: &str) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        )
-        .filter(Upload::fields().thumbnail_key().is_none())
-        .exec(&mut txn)
-        .await?)
-}
-
-pub async fn find_attached_without_storyboard(
-    context: &Context,
-    kind: &str,
-) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(
-            Upload::fields()
-                .status()
-                .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
-        )
-        .filter(Upload::fields().storyboard_key().is_none())
-        .exec(&mut txn)
-        .await?)
-}
-
-/// Bytes a user holds for a kind, counting uploads still in progress.
-pub async fn used_bytes(context: &Context, user_id: Uuid, kind: &str) -> Result<u64> {
-    let uploads = counted_uploads(context, user_id, kind).await?;
-    Ok(uploads.iter().map(|upload| upload.size.max(0) as u64).sum())
-}
-
-/// Bytes used, as for quotas, and the extensions of attached uploads, most common first.
-pub async fn used_bytes_and_extensions(
-    context: &Context,
-    user_id: Uuid,
-    kind: &str,
-) -> Result<(u64, Vec<String>)> {
-    let uploads = counted_uploads(context, user_id, kind).await?;
-    let used = uploads.iter().map(|upload| upload.size.max(0) as u64).sum();
-    let mut counts = std::collections::HashMap::<String, usize>::new();
-    for upload in &uploads {
-        if upload.status != crate::constant::UPLOAD_STATUS_ATTACHED {
-            continue;
-        }
-        if let Some(extension) = upload.name.as_deref().and_then(extension_of) {
-            *counts.entry(extension).or_default() += 1;
-        }
-    }
-    let mut extensions: Vec<_> = counts.into_iter().collect();
-    extensions.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    Ok((
-        used,
-        extensions
-            .into_iter()
-            .map(|(extension, _)| extension)
-            .collect(),
-    ))
-}
-
-fn extension_of(name: &str) -> Option<String> {
-    let (stem, extension) = name.rsplit_once('.')?;
-    (!stem.is_empty()
-        && (1..=10).contains(&extension.chars().count())
-        && extension.chars().all(char::is_alphanumeric))
-    .then(|| extension.to_lowercase())
-}
-
-async fn counted_uploads(context: &Context, user_id: Uuid, kind: &str) -> Result<Vec<Upload>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Upload>>::all()
-        .filter(Upload::fields().user_id().eq(user_id))
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(Upload::fields().status().in_list(vec![
-            crate::constant::UPLOAD_STATUS_ATTACHED.to_string(),
-            crate::constant::UPLOAD_STATUS_PENDING.to_string(),
-        ]))
-        .exec(&mut txn)
-        .await?)
-}
-
-#[derive(Debug, Default, Clone, Copy)]
-pub struct UploadUsage {
-    pub file_count: u64,
-    /// Includes uploads still in progress, matching quota checks.
-    pub used_bytes: u64,
-    pub shared_count: u64,
-}
-
-impl UploadUsage {
-    fn add(&mut self, upload: &Upload) {
-        self.used_bytes += upload.size.max(0) as u64;
-        if upload.status == crate::constant::UPLOAD_STATUS_ATTACHED {
-            self.file_count += 1;
-        }
-        if upload.share_token.is_some() {
-            self.shared_count += 1;
-        }
-    }
-}
-
-fn live_uploads(kind: &str) -> Query<List<Upload>> {
-    Query::<List<Upload>>::all()
-        .filter(Upload::fields().kind().eq(kind))
-        .filter(Upload::fields().status().in_list(vec![
-            crate::constant::UPLOAD_STATUS_ATTACHED.to_string(),
-            crate::constant::UPLOAD_STATUS_PENDING.to_string(),
-        ]))
-}
-
-pub async fn usage_by_users(
-    context: &Context,
-    user_ids: &[Uuid],
-    kind: &str,
-) -> Result<HashMap<Uuid, UploadUsage>> {
-    let mut usage = HashMap::new();
-    if user_ids.is_empty() {
-        return Ok(usage);
-    }
-    let mut txn = context.txn();
-    let uploads = live_uploads(kind)
-        .filter(Upload::fields().user_id().in_list(user_ids.to_vec()))
-        .exec(&mut txn)
-        .await?;
-    for upload in &uploads {
-        usage
-            .entry(upload.user_id)
-            .or_insert_with(UploadUsage::default)
-            .add(upload);
-    }
-    Ok(usage)
-}
-
-pub async fn total_usage(context: &Context, kind: &str) -> Result<UploadUsage> {
-    let mut txn = context.txn();
-    let uploads = live_uploads(kind).exec(&mut txn).await?;
-    let mut usage = UploadUsage::default();
-    for upload in &uploads {
-        usage.add(upload);
-    }
-    Ok(usage)
 }

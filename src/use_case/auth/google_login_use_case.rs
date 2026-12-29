@@ -7,7 +7,6 @@ use crate::{
     config::setting::Setting,
     constant::ROLE_USER,
     core::{context::Context, dto::error_dto::ErrorDTO},
-    repository::user_repository,
     service::{
         auth::{cookie_service, google_service, session_service},
         user_service,
@@ -97,7 +96,7 @@ pub async fn sign_in(
             }
             user
         }
-        None => user_repository::create(
+        None => user_service::create(
             context,
             NewUser {
                 email,

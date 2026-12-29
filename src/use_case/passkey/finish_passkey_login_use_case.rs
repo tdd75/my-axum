@@ -1,3 +1,4 @@
+use crate::util::time::now_rfc3339;
 use axum::http::{HeaderMap, StatusCode};
 use webauthn_rs::prelude::{DiscoverableAuthentication, Passkey};
 
@@ -45,7 +46,7 @@ pub async fn execute(
     session_service::ensure_active(&user, StatusCode::FORBIDDEN, &context.locale)?;
     key.update_credential(&result);
     let credential = serde_json::to_string(&key).map_err(ErrorDTO::map_internal_error)?;
-    passkey_repository::record_use(context, stored, credential)
+    passkey_repository::update(context, stored, credential, now_rfc3339())
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

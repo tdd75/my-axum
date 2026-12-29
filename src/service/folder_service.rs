@@ -5,7 +5,6 @@ use axum::http::StatusCode;
 use rust_i18n::t;
 
 use crate::{
-    constant::UploadKind,
     core::{context::Context, dto::error_dto::ErrorDTO},
     dto::folder_dto::FolderRefDTO,
     model::folder::Folder,
@@ -139,11 +138,12 @@ pub async fn delete_folders(context: &Context, roots: &[Uuid]) -> Result<(), Err
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     let ids = with_descendants(&folders, roots);
-    let uploads = upload_repository::find_attached_in_folders(
+    let uploads = upload_repository::find_many(
         context,
-        user_id,
-        UploadKind::File.as_ref(),
-        &ids,
+        upload_repository::UploadFilter {
+            folder_ids: Some(&ids),
+            ..upload_service::attached_files(user_id)
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

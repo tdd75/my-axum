@@ -203,7 +203,7 @@ async fn seed_user(
         )));
     }
 
-    let user = user_repository::create(context, bench_user(email.clone()))
+    let user = user_service::create(context, bench_user(email.clone()))
         .await
         .map_err(RunbookError::internal_error)?;
 

@@ -20,12 +20,19 @@ pub async fn clean_pending_uploads(db: Db, storage: &Storage) -> eyre::Result<()
 
     let ttl_hours = system_config_service::get(&context, CONFIG_UPLOAD_PENDING_TTL_HOURS).await?;
     let created_before = format_rfc3339(Timestamp::now() - SignedDuration::from_hours(ttl_hours));
-    let mut uploads =
-        upload_repository::find_stale(&context, UPLOAD_STATUS_PENDING, &created_before).await?;
-    // Exports left behind by a crashed worker.
-    for status in [UPLOAD_STATUS_EXPORTING, UPLOAD_STATUS_CANCELLED] {
-        uploads.extend(upload_repository::find_stale(&context, status, &created_before).await?);
-    }
+    let uploads = upload_repository::find_many(
+        &context,
+        upload_repository::UploadFilter {
+            statuses: Some(&[
+                UPLOAD_STATUS_PENDING,
+                UPLOAD_STATUS_EXPORTING,
+                UPLOAD_STATUS_CANCELLED,
+            ]),
+            created_before: Some(&created_before),
+            ..Default::default()
+        },
+    )
+    .await?;
 
     let mut deleted_keys = Vec::new();
     for upload in uploads {

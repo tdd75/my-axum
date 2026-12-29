@@ -1,4 +1,3 @@
-use crate::util::time::now_rfc3339;
 use color_eyre::Result;
 use toasty::stmt::{List, Query};
 use uuid::Uuid;
@@ -23,25 +22,24 @@ pub async fn create(
         .await?)
 }
 
-/// Removes and returns an unexpired challenge, so each one is usable once.
-pub async fn take(context: &Context, token: &str) -> Result<Option<PasskeyChallenge>> {
-    let mut txn = context.txn();
-    let Some(challenge) = PasskeyChallenge::filter(PasskeyChallenge::fields().token().eq(token))
-        .first()
-        .exec(&mut txn)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let expired = challenge.expires_at < now_rfc3339();
-    challenge.clone().delete().exec(&mut txn).await?;
-    Ok((!expired).then_some(challenge))
+pub async fn find_by_token(context: &Context, token: &str) -> Result<Option<PasskeyChallenge>> {
+    Ok(
+        PasskeyChallenge::filter(PasskeyChallenge::fields().token().eq(token))
+            .first()
+            .exec(&mut context.txn())
+            .await?,
+    )
 }
 
-pub async fn delete_expired(context: &Context) -> Result<()> {
+pub async fn delete(context: &Context, challenge: PasskeyChallenge) -> Result<()> {
+    challenge.delete().exec(&mut context.txn()).await?;
+    Ok(())
+}
+
+pub async fn delete_by_expires_at_before(context: &Context, before: &str) -> Result<()> {
     let mut txn = context.txn();
     Query::<List<PasskeyChallenge>>::all()
-        .filter(PasskeyChallenge::fields().expires_at().lt(now_rfc3339()))
+        .filter(PasskeyChallenge::fields().expires_at().lt(before))
         .delete()
         .exec(&mut txn)
         .await?;

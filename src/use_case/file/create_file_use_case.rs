@@ -1,3 +1,4 @@
+use crate::core::db::filter::FieldFilter;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -56,11 +57,12 @@ async fn resolve_conflict(
     policy: FileConflictPolicy,
 ) -> Result<Upload, ErrorDTO> {
     let name = upload.name.clone().unwrap_or_default();
-    let siblings: Vec<Upload> = upload_repository::find_attached_in_folder(
+    let siblings: Vec<Upload> = upload_repository::find_many(
         context,
-        upload.user_id,
-        UploadKind::File.as_ref(),
-        upload.folder_id,
+        upload_repository::UploadFilter {
+            folder_id: FieldFilter::from_optional(Some(upload.folder_id)),
+            ..upload_service::attached_files(upload.user_id)
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?

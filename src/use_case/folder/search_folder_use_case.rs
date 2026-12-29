@@ -5,14 +5,13 @@ use axum::http::StatusCode;
 
 use crate::util::text::nfc;
 use crate::{
-    constant::UploadKind,
     core::{
         context::Context,
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::folder_dto::{FolderDTO, FolderListDTO, FolderSearchParamsDTO},
     repository::{folder_repository, upload_repository},
-    service::folder_service,
+    service::{folder_service, upload_service},
 };
 
 pub async fn execute(
@@ -41,11 +40,12 @@ pub async fn execute(
         .cloned()
         .collect();
     let ids: Vec<Uuid> = listed.iter().map(|folder| folder.id).collect();
-    let files = upload_repository::find_attached_in_folders(
+    let files = upload_repository::find_many(
         context,
-        user_id,
-        UploadKind::File.as_ref(),
-        &folder_service::with_descendants(&folders, &ids),
+        upload_repository::UploadFilter {
+            folder_ids: Some(&folder_service::with_descendants(&folders, &ids)),
+            ..upload_service::attached_files(user_id)
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

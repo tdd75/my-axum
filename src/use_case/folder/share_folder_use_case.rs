@@ -16,9 +16,16 @@ pub async fn execute(context: &Context, id: Uuid) -> Result<ResponseDTO<FolderDT
     let mut folder = folder_service::find_owned(context, id).await?;
     if folder.share_token.is_none() {
         let token = uuid::Uuid::new_v4().simple().to_string();
-        folder = folder_repository::update_share_token(context, folder, Some(token))
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+        folder = folder_repository::update(
+            context,
+            folder,
+            folder_repository::FolderChangeset {
+                share_token: Some(Some(token)),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
     }
     Ok(ResponseDTO::new(StatusCode::OK, folder.into()))
 }

@@ -1,3 +1,4 @@
+use crate::service::upload_usage_service;
 use std::collections::HashMap;
 
 use axum::http::StatusCode;
@@ -53,19 +54,19 @@ pub async fn execute(
     // Folder groups match the name against the whole path, done after loading the folders.
     let path_search = dto.group_by == Some(FileGroupBy::Folder);
     let order_by = parse_file_order_by(dto.order_by.as_deref());
-    let (uploads, count) = upload_repository::search_by_user(
+    let (uploads, count) = upload_repository::search(
         context,
-        user_id,
-        UploadKind::File.as_ref(),
         &UploadSearchParams {
-            folder_id: FieldFilter::from_optional((!everywhere).then_some(dto.folder_id)),
+            filter: upload_repository::UploadFilter {
+                folder_id: FieldFilter::from_optional((!everywhere).then_some(dto.folder_id)),
+                ..upload_service::attached_files(user_id)
+            },
             name: name.filter(|_| !path_search),
             extensions: &extensions,
             content_type_prefixes,
             order_by: &order_by,
             page: dto.page.filter(|_| !grouped),
             page_size: dto.page_size.filter(|_| !grouped),
-            ..Default::default()
         },
     )
     .await
@@ -92,10 +93,13 @@ pub async fn execute(
     for upload in uploads {
         items.push(upload_service::file_dto(context, upload).await?);
     }
-    let (used_bytes, extensions) =
-        upload_repository::used_bytes_and_extensions(context, user_id, UploadKind::File.as_ref())
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+    let (used_bytes, extensions) = upload_usage_service::used_bytes_and_extensions(
+        context,
+        user_id,
+        UploadKind::File.as_ref(),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(
         StatusCode::OK,
         FileListDTO {

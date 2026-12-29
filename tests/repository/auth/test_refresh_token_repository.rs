@@ -122,9 +122,13 @@ async fn test_find_by_user_and_token_success() -> Result<(), color_eyre::Report>
     refresh_token_repository::create(&context, refresh_token_model).await?;
 
     // Test find_by_user_and_token
-    let result =
-        refresh_token_repository::find_by_user_and_token(&context, created_user.id, token_value)
-            .await?;
+    let result = refresh_token_repository::find_one(
+        &context,
+        created_user.id,
+        token_value,
+        &my_axum::util::time::now_rfc3339(),
+    )
+    .await?;
 
     assert!(result.is_some());
     let found_token = result.unwrap();
@@ -162,9 +166,13 @@ async fn test_find_by_user_and_token_expired() -> Result<(), color_eyre::Report>
     refresh_token_repository::create(&context, refresh_token_model).await?;
 
     // Test find_by_user_and_token with expired token
-    let result =
-        refresh_token_repository::find_by_user_and_token(&context, created_user.id, token_value)
-            .await?;
+    let result = refresh_token_repository::find_one(
+        &context,
+        created_user.id,
+        token_value,
+        &my_axum::util::time::now_rfc3339(),
+    )
+    .await?;
 
     // Should return None because token is expired
     assert!(result.is_none());
@@ -260,7 +268,7 @@ async fn test_search_expired_tokens() -> Result<(), color_eyre::Report> {
     // Search for expired tokens
     let params = RefreshTokenSearchParams {
         user_id: Some(created_user.id),
-        is_expired: Some(true),
+        expires_at_or_before: Some(&my_axum::util::time::now_rfc3339()),
         ..Default::default()
     };
     let (expired_results, expired_total_count) =
@@ -271,7 +279,7 @@ async fn test_search_expired_tokens() -> Result<(), color_eyre::Report> {
     // Search for valid tokens
     let params = RefreshTokenSearchParams {
         user_id: Some(created_user.id),
-        is_expired: Some(false),
+        expires_after: Some(&my_axum::util::time::now_rfc3339()),
         ..Default::default()
     };
     let (valid_results, valid_total_count) =
@@ -465,14 +473,15 @@ async fn test_expire_by_only_moves_expiry_earlier() -> Result<(), color_eyre::Re
     .await?;
 
     let soon = format_rfc3339(Timestamp::now() + SignedDuration::from_secs(30));
-    refresh_token_repository::expire_by(&context, token, &soon).await?;
+    my_axum::service::auth::session_service::shorten_refresh_expiry(&context, token, &soon).await?;
     let token = refresh_token_repository::find_by_token(&context, "expire_by_token")
         .await?
         .unwrap();
     assert_eq!(token.expires_at, soon);
 
     let later = format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1));
-    refresh_token_repository::expire_by(&context, token, &later).await?;
+    my_axum::service::auth::session_service::shorten_refresh_expiry(&context, token, &later)
+        .await?;
     let token = refresh_token_repository::find_by_token(&context, "expire_by_token")
         .await?
         .unwrap();

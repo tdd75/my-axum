@@ -66,12 +66,11 @@ pub async fn delete(context: &Context, reset_token: PasswordResetToken) -> Resul
     Ok(())
 }
 
-pub async fn delete_expired(context: &Context) -> Result<()> {
+pub async fn delete_by_expires_at_before(context: &Context, before: &str) -> Result<()> {
     let mut txn = context.txn();
-    let now = now_rfc3339();
 
     Query::<List<PasswordResetToken>>::all()
-        .filter(PasswordResetToken::fields().expires_at().lt(now))
+        .filter(PasswordResetToken::fields().expires_at().lt(before))
         .delete()
         .exec(&mut txn)
         .await?;

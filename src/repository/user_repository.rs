@@ -2,7 +2,7 @@ use crate::core::context::Context;
 use crate::core::db::filter::FieldFilter;
 use crate::core::db::ordering::SortOrder;
 use crate::core::db::pagination::calculate_offset;
-use crate::model::user::{User, resolve_display_name};
+use crate::model::user::User;
 use crate::util::time::now_rfc3339;
 use color_eyre::{Result, eyre};
 use toasty::stmt::{List, Query};
@@ -102,20 +102,6 @@ impl UserChangeset {
     pub fn storage_quota_bytes(mut self, value: Option<i64>) -> Self {
         self.storage_quota_bytes = Some(value);
         self
-    }
-
-    pub fn with_resolved_display_name(self, user: &User) -> Self {
-        let name = resolve_display_name(
-            self.display_name.as_ref().unwrap_or(&user.display_name),
-            self.first_name.as_ref().unwrap_or(&user.first_name),
-            self.last_name.as_ref().unwrap_or(&user.last_name),
-            self.email.as_deref().unwrap_or(&user.email),
-        );
-        if self.display_name.is_some() || user.display_name.as_ref() != Some(&name) {
-            self.display_name(Some(name))
-        } else {
-            self
-        }
     }
 }
 
@@ -233,27 +219,15 @@ pub async fn create(context: &Context, new: NewUser) -> Result<User> {
 
     let now = now_rfc3339();
     let current_user_id = context.user.as_ref().map(|u| u.id);
-    let role = if new.role.is_empty() {
-        "user".to_string()
-    } else {
-        new.role
-    };
-    let display_name = Some(resolve_display_name(
-        &new.display_name,
-        &new.first_name,
-        &new.last_name,
-        &new.email,
-    ));
-
     let user = User::create()
         .email(new.email)
         .password(new.password)
         .first_name(new.first_name)
         .last_name(new.last_name)
-        .display_name(display_name)
+        .display_name(new.display_name)
         .phone(new.phone)
         .avatar(new.avatar)
-        .role(role)
+        .role(new.role)
         .email_verified_at(new.email_verified_at)
         .google_linked_at(new.google_linked_at)
         .disabled_at(new.disabled_at)
@@ -269,27 +243,23 @@ pub async fn create(context: &Context, new: NewUser) -> Result<User> {
 }
 
 pub async fn update(context: &Context, id: Uuid, changes: UserChangeset) -> Result<User> {
-    update_matching(context, id, None, changes)
+    update_one(context, UserFilter { id, email: None }, changes)
         .await?
         .ok_or_else(|| eyre::eyre!("User not found"))
 }
 
-pub async fn update_if_email_matches(
-    context: &Context,
-    user: &User,
-    changes: UserChangeset,
-) -> Result<Option<User>> {
-    update_matching(context, user.id, Some(&user.email), changes).await
+pub struct UserFilter<'a> {
+    pub id: Uuid,
+    pub email: Option<&'a str>,
 }
 
-async fn update_matching(
+pub async fn update_one(
     context: &Context,
-    id: Uuid,
-    expected_email: Option<&str>,
+    filter: UserFilter<'_>,
     changes: UserChangeset,
 ) -> Result<Option<User>> {
-    let mut selection = User::filter(User::fields().id().eq(id));
-    if let Some(email) = expected_email {
+    let mut selection = User::filter(User::fields().id().eq(filter.id));
+    if let Some(email) = filter.email {
         selection = selection.filter(User::fields().email().eq(email));
     }
     let mut query = selection

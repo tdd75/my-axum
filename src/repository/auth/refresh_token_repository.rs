@@ -22,7 +22,8 @@ pub struct RefreshTokenSearchParams<'a> {
     pub user_id: Option<Uuid>,
     pub session_id: FieldFilter<Uuid>,
     pub token: Option<&'a str>,
-    pub is_expired: Option<bool>,
+    pub expires_after: Option<&'a str>,
+    pub expires_at_or_before: Option<&'a str>,
     pub page: Option<u64>,
     pub page_size: Option<u64>,
 }
@@ -32,7 +33,7 @@ pub async fn search(
     params: &RefreshTokenSearchParams<'_>,
 ) -> Result<(Vec<RefreshToken>, usize)> {
     let mut txn = context.txn();
-    let now = now_rfc3339();
+
     let mut query = Query::<List<RefreshToken>>::all();
     if let Some(ids) = params.ids {
         query = if ids.is_empty() {
@@ -51,14 +52,13 @@ pub async fn search(
         let pattern = format!("%{token}%");
         query = query.filter(RefreshToken::fields().token().like(pattern));
     }
-    if let Some(is_expired) = params.is_expired {
-        query = if is_expired {
-            query.filter(RefreshToken::fields().expires_at().le(now.as_str()))
-        } else {
-            query.filter(RefreshToken::fields().expires_at().gt(now.as_str()))
-        };
+    if let Some(before) = params.expires_at_or_before {
+        query = query.filter(RefreshToken::fields().expires_at().le(before));
     }
-
+    if let Some(after) = params.expires_after {
+        query = query.filter(RefreshToken::fields().expires_at().gt(after));
+    }
+    query = query.order_by(RefreshToken::fields().id().desc());
     let total_count = query.clone().count().exec(&mut txn).await? as usize;
 
     if let Some(page_size) = params.page_size {
@@ -84,18 +84,18 @@ pub async fn find_by_token(context: &Context, token: &str) -> Result<Option<Refr
     )
 }
 
-pub async fn find_by_user_and_token(
+pub async fn find_one(
     context: &Context,
     user_id: Uuid,
     token: &str,
+    expires_after: &str,
 ) -> Result<Option<RefreshToken>> {
     let mut txn = context.txn();
-    let now = now_rfc3339();
 
     Ok(Query::<List<RefreshToken>>::all()
         .filter(RefreshToken::fields().user_id().eq(user_id))
         .filter(RefreshToken::fields().token().eq(token))
-        .filter(RefreshToken::fields().expires_at().gt(now))
+        .filter(RefreshToken::fields().expires_at().gt(expires_after))
         .first()
         .exec(&mut txn)
         .await?)
@@ -115,11 +115,11 @@ pub async fn create(context: &Context, new: NewRefreshToken) -> Result<RefreshTo
         .await?)
 }
 
-/// Moves the expiry earlier, never later.
-pub async fn expire_by(context: &Context, mut token: RefreshToken, expires_at: &str) -> Result<()> {
-    if token.expires_at.as_str() <= expires_at {
-        return Ok(());
-    }
+pub async fn update_expires_at(
+    context: &Context,
+    mut token: RefreshToken,
+    expires_at: &str,
+) -> Result<()> {
     let mut txn = context.txn();
     token
         .update()

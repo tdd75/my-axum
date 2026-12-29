@@ -105,10 +105,14 @@ async fn test_google_sign_in_replaces_unverified_account() {
             .await
             .is_err()
     );
-    let old_session =
-        refresh_token_repository::find_by_user_and_token(&context, squatter.id, &refresh)
-            .await
-            .unwrap();
+    let old_session = refresh_token_repository::find_one(
+        &context,
+        squatter.id,
+        &refresh,
+        &my_axum::util::time::now_rfc3339(),
+    )
+    .await
+    .unwrap();
     assert!(old_session.is_none());
 }
 

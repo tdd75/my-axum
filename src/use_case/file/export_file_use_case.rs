@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     config::setting::MessageType,
-    constant::{CONFIG_EXPORT_QUEUE_MAX, UPLOAD_KIND_EXPORT, UPLOAD_STATUS_EXPORTING, UploadKind},
+    constant::{CONFIG_EXPORT_QUEUE_MAX, UPLOAD_KIND_EXPORT, UPLOAD_STATUS_EXPORTING},
     core::{
         r#async::{TaskType, publish_task},
         context::Context,
@@ -45,11 +45,12 @@ pub async fn execute(
             .into_iter()
             .filter(|id| folders.iter().any(|folder| folder.id == *id))
             .collect();
-        let inside = upload_repository::find_attached_in_folders(
+        let inside = upload_repository::find_many(
             context,
-            user_id,
-            UploadKind::File.as_ref(),
-            &folder_service::with_descendants(&folders, &roots),
+            upload_repository::UploadFilter {
+                folder_ids: Some(&folder_service::with_descendants(&folders, &roots)),
+                ..upload_service::attached_files(user_id)
+            },
         )
         .await
         .map_err(ErrorDTO::map_internal_error)?;
@@ -62,15 +63,9 @@ pub async fn execute(
         ));
     }
     upload_service::storage(context)?;
-    let unfinished = upload_repository::find_unfinished_exports(
-        context,
-        user_id,
-        UPLOAD_KIND_EXPORT,
-        UPLOAD_STATUS_EXPORTING,
-        &upload_service::export_running_since(),
-    )
-    .await
-    .map_err(ErrorDTO::map_internal_error)?;
+    let unfinished = upload_service::unfinished_exports(context, user_id)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
     let queue_max = system_config_service::get(context, CONFIG_EXPORT_QUEUE_MAX)
         .await
         .map_err(ErrorDTO::map_internal_error)?;

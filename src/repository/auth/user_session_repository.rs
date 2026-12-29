@@ -39,41 +39,50 @@ pub async fn find_by_id(context: &Context, id: Uuid) -> Result<Option<UserSessio
         .await?)
 }
 
-/// Sessions not yet expired, most recently active first.
-pub async fn find_active_by_user(context: &Context, user_id: Uuid) -> Result<Vec<UserSession>> {
-    let mut txn = context.txn();
-    let now = now_rfc3339();
-    let mut sessions = Query::<List<UserSession>>::all()
+pub async fn find_many(
+    context: &Context,
+    user_id: Uuid,
+    expires_after: &str,
+) -> Result<Vec<UserSession>> {
+    Ok(Query::<List<UserSession>>::all()
         .filter(UserSession::fields().user_id().eq(user_id))
-        .filter(UserSession::fields().expires_at().gt(now))
-        .exec(&mut txn)
-        .await?;
-    sessions.sort_by(|a, b| b.last_active_at.cmp(&a.last_active_at));
-    Ok(sessions)
+        .filter(UserSession::fields().expires_at().gt(expires_after))
+        .order_by(UserSession::fields().last_active_at().desc())
+        .exec(&mut context.txn())
+        .await?)
 }
 
-/// Records where and when the device was last seen, and how long the session now lasts.
-pub async fn touch(
+pub struct SessionChangeset {
+    pub device_info: Option<String>,
+    pub ip_address: Option<String>,
+    pub city: Option<Option<String>>,
+    pub country: Option<String>,
+    pub last_active_at: String,
+    pub expires_at: String,
+}
+
+pub async fn update(
     context: &Context,
     mut session: UserSession,
-    seen: NewUserSession,
+    changes: SessionChangeset,
 ) -> Result<()> {
-    let mut txn = context.txn();
     let mut query = session
         .update()
-        .last_active_at(now_rfc3339())
-        .expires_at(seen.expires_at);
-    if seen.device_info.is_some() {
-        query = query.device_info(seen.device_info);
+        .last_active_at(changes.last_active_at)
+        .expires_at(changes.expires_at);
+    if let Some(value) = changes.device_info {
+        query = query.device_info(Some(value));
     }
-    if seen.ip_address.is_some() {
-        query = query.ip_address(seen.ip_address);
+    if let Some(value) = changes.ip_address {
+        query = query.ip_address(Some(value));
     }
-    // A request without location keeps the last one known.
-    if seen.country.is_some() {
-        query = query.city(seen.city).country(seen.country);
+    if let Some(value) = changes.city {
+        query = query.city(value);
     }
-    query.exec(&mut txn).await?;
+    if let Some(value) = changes.country {
+        query = query.country(Some(value));
+    }
+    query.exec(&mut context.txn()).await?;
     Ok(())
 }
 

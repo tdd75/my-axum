@@ -1,3 +1,4 @@
+use crate::util::time::now_rfc3339;
 use crate::{
     core::{context::Context, db::instrumented::InstrumentedDb},
     repository::{
@@ -17,7 +18,7 @@ pub async fn clean_expired_tokens(db: Db) -> Result<(), eyre::Report> {
     let (expired_tokens, _) = refresh_token_repository::search(
         &context,
         &RefreshTokenSearchParams {
-            is_expired: Some(true),
+            expires_at_or_before: Some(&now_rfc3339()),
             ..Default::default()
         },
     )
@@ -29,7 +30,7 @@ pub async fn clean_expired_tokens(db: Db) -> Result<(), eyre::Report> {
         let tokens: Vec<String> = chunk.iter().map(|token| token.token.clone()).collect();
         refresh_token_repository::delete_by_tokens(&context, &tokens).await?;
     }
-    passkey_challenge_repository::delete_expired(&context).await?;
+    passkey_challenge_repository::delete_by_expires_at_before(&context, &now_rfc3339()).await?;
 
     context.commit().await?;
 

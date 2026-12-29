@@ -1,3 +1,5 @@
+use crate::constant::UPLOAD_STATUS_ATTACHED;
+use crate::core::db::filter::FieldFilter;
 use async_trait::async_trait;
 
 use crate::{
@@ -54,10 +56,20 @@ async fn generate_thumbnails(
     context: &Context,
     storage: &Storage,
 ) -> Result<RunbookExecutionResult, RunbookError> {
-    let uploads =
-        upload_repository::find_attached_without_thumbnail(context, UploadKind::File.as_ref())
-            .await
-            .map_err(RunbookError::internal_error)?;
+    let files = upload_repository::UploadFilter {
+        kind: Some(UploadKind::File.as_ref()),
+        statuses: Some(&[UPLOAD_STATUS_ATTACHED]),
+        ..Default::default()
+    };
+    let uploads = upload_repository::find_many(
+        context,
+        upload_repository::UploadFilter {
+            thumbnail_key: FieldFilter::IsNull,
+            ..files
+        },
+    )
+    .await
+    .map_err(RunbookError::internal_error)?;
 
     let mut created = 0;
     for upload in uploads {
@@ -80,10 +92,15 @@ async fn generate_thumbnails(
         }
     }
 
-    let uploads =
-        upload_repository::find_attached_without_storyboard(context, UploadKind::File.as_ref())
-            .await
-            .map_err(RunbookError::internal_error)?;
+    let uploads = upload_repository::find_many(
+        context,
+        upload_repository::UploadFilter {
+            storyboard_key: FieldFilter::IsNull,
+            ..files
+        },
+    )
+    .await
+    .map_err(RunbookError::internal_error)?;
     let mut storyboards = 0;
     for upload in uploads {
         if !storyboard::supports(&upload.content_type) {

@@ -32,7 +32,7 @@ pub async fn create(
         .await?)
 }
 
-pub async fn update_credentials(
+pub async fn update(
     context: &Context,
     mut account: DriveAccount,
     email: String,

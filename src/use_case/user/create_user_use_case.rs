@@ -7,7 +7,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::user_dto::{UserCreateDTO, UserDTO},
-    repository::user_repository::{self, NewUser},
+    repository::user_repository::NewUser,
     service::user_service,
     util::auth::password,
 };
@@ -44,7 +44,7 @@ pub async fn execute(
         ..Default::default()
     };
 
-    let user_model = user_repository::create(context, user)
+    let user_model = user_service::create(context, user)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

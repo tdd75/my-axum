@@ -20,7 +20,7 @@ use crate::{
         CONFIG_DOWNLOAD_URL_EXPIRES_MINUTES, CONFIG_EXPORT_CONCURRENT_PER_USER,
         CONFIG_EXPORT_PREFETCH_CONCURRENCY, CONFIG_EXPORT_PREFETCH_MAX_MB, EXPORT_PART_BYTES,
         EXPORT_QUEUE_POLL_SECS, THUMBNAIL_MAX_SOURCE_BYTES, UPLOAD_KIND_EXPORT,
-        UPLOAD_STATUS_CANCELLED, UPLOAD_STATUS_EXPORTING, UPLOAD_STATUS_PENDING, UploadKind,
+        UPLOAD_STATUS_CANCELLED, UPLOAD_STATUS_PENDING,
     },
     core::{
         r#async::{TaskType, messaging::MessageProducer, progress::ProgressReporter, publish_task},
@@ -119,14 +119,7 @@ async fn export_turn(db: &Db, user_id: Uuid, task_id: &str) -> eyre::Result<Turn
     let txn = InstrumentedDb::from(db.clone()).begin_transaction().await?;
     let context = Context::builder(txn).build();
     let own = upload_repository::find_by_object_key(&context, &object_key).await?;
-    let unfinished = upload_repository::find_unfinished_exports(
-        &context,
-        user_id,
-        UPLOAD_KIND_EXPORT,
-        UPLOAD_STATUS_EXPORTING,
-        &upload_service::export_running_since(),
-    )
-    .await?;
+    let unfinished = upload_service::unfinished_exports(&context, user_id).await?;
     let concurrent =
         system_config_service::get(&context, CONFIG_EXPORT_CONCURRENT_PER_USER).await?;
     context.commit().await?;
@@ -215,11 +208,12 @@ async fn build_export(
 
     let txn = InstrumentedDb::from(db.clone()).begin_transaction().await?;
     let context = Context::builder(txn).build();
-    let files = upload_repository::find_attached_by_ids(
+    let files = upload_repository::find_many(
         &context,
-        user_id,
-        UploadKind::File.as_ref(),
-        file_ids,
+        upload_repository::UploadFilter {
+            ids: Some(file_ids),
+            ..upload_service::attached_files(user_id)
+        },
     )
     .await?;
     let folders = folder_repository::find_by_user(&context, user_id).await?;

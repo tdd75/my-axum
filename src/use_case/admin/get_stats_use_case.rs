@@ -1,3 +1,4 @@
+use crate::service::upload_usage_service;
 use axum::http::StatusCode;
 
 use crate::{
@@ -7,7 +8,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::admin_dto::AdminStatsDTO,
-    repository::{upload_repository, user_repository},
+    repository::user_repository,
 };
 
 pub async fn execute(context: &Context) -> Result<ResponseDTO<AdminStatsDTO>, ErrorDTO> {
@@ -17,7 +18,7 @@ pub async fn execute(context: &Context) -> Result<ResponseDTO<AdminStatsDTO>, Er
     let admin_count = user_repository::count(context, Some(ROLE_ADMIN))
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    let usage = upload_repository::total_usage(context, UploadKind::File.as_ref())
+    let usage = upload_usage_service::total_usage(context, UploadKind::File.as_ref())
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

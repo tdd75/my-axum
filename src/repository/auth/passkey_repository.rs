@@ -58,13 +58,17 @@ pub async fn find_by_id(context: &Context, id: Uuid) -> Result<Option<Passkey>> 
         .await?)
 }
 
-/// Saves the credential state after a sign-in and stamps its use.
-pub async fn record_use(context: &Context, mut passkey: Passkey, credential: String) -> Result<()> {
+pub async fn update(
+    context: &Context,
+    mut passkey: Passkey,
+    credential: String,
+    last_used_at: String,
+) -> Result<()> {
     let mut txn = context.txn();
     passkey
         .update()
         .credential(credential)
-        .last_used_at(Some(now_rfc3339()))
+        .last_used_at(Some(last_used_at))
         .exec(&mut txn)
         .await?;
     Ok(())

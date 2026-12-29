@@ -57,7 +57,24 @@ pub async fn execute(
         }
     }
 
-    let changes = changes.with_resolved_display_name(current_user);
+    let name = crate::model::user::resolve_display_name(
+        changes
+            .display_name
+            .as_ref()
+            .unwrap_or(&current_user.display_name),
+        changes
+            .first_name
+            .as_ref()
+            .unwrap_or(&current_user.first_name),
+        changes
+            .last_name
+            .as_ref()
+            .unwrap_or(&current_user.last_name),
+        changes.email.as_deref().unwrap_or(&current_user.email),
+    );
+    if changes.display_name.is_some() || current_user.display_name.as_ref() != Some(&name) {
+        changes = changes.display_name(Some(name));
+    }
 
     // Update the user
     let updated_user = user_repository::update(context, current_user.id, changes)

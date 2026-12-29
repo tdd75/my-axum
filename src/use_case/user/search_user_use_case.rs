@@ -1,3 +1,4 @@
+use crate::service::upload_usage_service;
 use crate::{
     constant::UploadKind,
     core::{
@@ -6,10 +7,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::user_dto::{UserListDTO, UserSearchParamsDTO, UserStorageDTO},
-    repository::{
-        upload_repository,
-        user_repository::{self, UserOrderByField, UserSearchParams},
-    },
+    repository::user_repository::{self, UserOrderByField, UserSearchParams},
     service::{upload_service, user_service},
 };
 use axum::http::StatusCode;
@@ -37,7 +35,7 @@ pub async fn execute(
 
     let mut user_dtos = user_service::models_to_dtos(context, &users).await?;
     let ids: Vec<Uuid> = users.iter().map(|user| user.id).collect();
-    let usage = upload_repository::usage_by_users(context, &ids, UploadKind::File.as_ref())
+    let usage = upload_usage_service::usage_by_users(context, &ids, UploadKind::File.as_ref())
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     for (dto, user) in user_dtos.iter_mut().zip(&users) {

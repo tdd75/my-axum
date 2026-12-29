@@ -2,16 +2,15 @@ use crate::util::time::now_rfc3339;
 use async_trait::async_trait;
 use axum::http::HeaderMap;
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::{
     config::setting::Setting,
     constant::{ROLE_USER, UPLOAD_STATUS_ATTACHED, UploadKind},
     core::context::Context,
-    model::{folder::Folder, upload::Upload, user::User},
     repository::{
-        folder_repository, upload_repository,
-        user_repository::{self, UserSearchParams},
+        folder_repository,
+        upload_repository::{self, NewUpload},
+        user_repository::{self, NewUser, UserSearchParams},
     },
     service::{auth::session_service, upload_service, user_service},
     util::storage::Storage,
@@ -210,16 +209,9 @@ async fn seed_user(
 
     let mut folder_ids = vec![None];
     for number in 1..=FOLDERS_PER_USER {
-        let folder = folder_repository::create(
-            context,
-            Folder {
-                user_id: user.id,
-                name: format!("Folder {number}"),
-                ..Default::default()
-            },
-        )
-        .await
-        .map_err(RunbookError::internal_error)?;
+        let folder = folder_repository::create(context, user.id, None, &format!("Folder {number}"))
+            .await
+            .map_err(RunbookError::internal_error)?;
         folder_ids.push(Some(folder.id));
     }
 
@@ -227,7 +219,7 @@ async fn seed_user(
         let (extension, content_type) = CONTENT_TYPES[number % CONTENT_TYPES.len()];
         upload_repository::create(
             context,
-            Upload {
+            NewUpload {
                 user_id: user.id,
                 kind: UploadKind::File.as_ref().to_string(),
                 object_key: format!("{SEEDED_KEY_PREFIX}{}/{number}.{extension}", user.id),
@@ -257,28 +249,14 @@ async fn seed_user(
     })
 }
 
-fn bench_user(email: String) -> User {
-    User {
-        id: Uuid::nil(),
+fn bench_user(email: String) -> NewUser {
+    NewUser {
         email,
         // No password: benchmark sessions are issued here, never through login.
-        password: String::new(),
         role: ROLE_USER.to_string(),
         email_verified_at: Some(now_rfc3339()),
-        google_linked_at: None,
-        disabled_at: None,
-        storage_quota_bytes: None,
         first_name: Some("Bench".to_string()),
-        last_name: None,
-        display_name: None,
-        phone: None,
-        avatar: None,
-        created_at: None,
-        updated_at: None,
-        created_user_id: None,
-        updated_user_id: None,
-        password_reset_tokens: toasty::Deferred::default(),
-        refresh_tokens: toasty::Deferred::default(),
+        ..Default::default()
     }
 }
 

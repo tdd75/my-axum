@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use crate::util::time::now_rfc3339;
 use axum::http::StatusCode;
 use uuid::Uuid;
@@ -19,13 +20,14 @@ pub async fn execute(
     dto: UserStatusDTO,
 ) -> Result<ResponseDTO<UserDTO>, ErrorDTO> {
     user_service::ensure_not_self(context, user_id, "user.cannot_disable_self")?;
-    let mut user = user_service::read(context, user_id).await?;
+    let user = user_service::read(context, user_id).await?;
+    let mut changes = UserChangeset::default();
     if dto.active {
-        user.disabled_at = None;
+        changes = changes.disabled_at(None);
     } else if user.disabled_at.is_none() {
-        user.disabled_at = Some(now_rfc3339());
+        changes = changes.disabled_at(Some(now_rfc3339()));
     }
-    let user = user_repository::update(context, user)
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     if !dto.active {

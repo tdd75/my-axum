@@ -1,8 +1,7 @@
 use my_axum::{
     constant::{UPLOAD_STATUS_ATTACHED, UploadKind},
     core::{context::Context, runbook},
-    model::upload::Upload,
-    repository::upload_repository,
+    repository::upload_repository::{self, NewUpload},
     util::storage::Storage,
 };
 use uuid::Uuid;
@@ -35,7 +34,7 @@ async fn generate_thumbnails_fills_in_missing_ones() {
     ] {
         upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: Uuid::from_u128(1),
                 kind: UploadKind::File.as_ref().to_string(),
                 object_key: key.to_string(),

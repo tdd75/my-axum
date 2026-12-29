@@ -5,8 +5,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::auth_dto::RegisterDTO,
-    model::user::User,
-    repository::user_repository,
+    repository::user_repository::{self, NewUser},
     service::{auth::verification_service, user_service},
     util::auth::password::hash_password_string,
 };
@@ -44,7 +43,7 @@ pub async fn execute(
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 
-    let user = User {
+    let user = NewUser {
         email,
         password: hashed_password,
         role: ROLE_USER.to_string(),

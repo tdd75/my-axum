@@ -8,14 +8,17 @@ use crate::{
     constant::UploadKind,
     core::{
         context::Context,
-        db::ordering::{SortOrder, parse_order_by},
+        db::{
+            filter::FieldFilter,
+            ordering::{SortOrder, parse_order_by},
+        },
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::file_dto::{FileGroupBy, FileListDTO, FileSearchParamsDTO},
     model::{upload::Upload, user::User},
     repository::{
         folder_repository,
-        upload_repository::{self, UploadOrderByField},
+        upload_repository::{self, UploadOrderByField, UploadSearchParams},
     },
     service::{folder_service, upload_service},
     util::text::{natural_cmp, nfc},
@@ -49,17 +52,21 @@ pub async fn execute(
     let grouped = dto.group_by.is_some();
     // Folder groups match the name against the whole path, done after loading the folders.
     let path_search = dto.group_by == Some(FileGroupBy::Folder);
+    let order_by = parse_file_order_by(dto.order_by.as_deref());
     let (uploads, count) = upload_repository::search_by_user(
         context,
         user_id,
         UploadKind::File.as_ref(),
-        (!everywhere).then_some(dto.folder_id),
-        name.filter(|_| !path_search),
-        &extensions,
-        content_type_prefixes,
-        &parse_file_order_by(dto.order_by.as_deref()),
-        dto.page.filter(|_| !grouped),
-        dto.page_size.filter(|_| !grouped),
+        &UploadSearchParams {
+            folder_id: FieldFilter::from_optional((!everywhere).then_some(dto.folder_id)),
+            name: name.filter(|_| !path_search),
+            extensions: &extensions,
+            content_type_prefixes,
+            order_by: &order_by,
+            page: dto.page.filter(|_| !grouped),
+            page_size: dto.page_size.filter(|_| !grouped),
+            ..Default::default()
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

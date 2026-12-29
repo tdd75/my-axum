@@ -8,7 +8,6 @@ use webauthn_rs::Webauthn;
 use crate::{
     config::setting::Setting,
     core::{context::Context, dto::error_dto::ErrorDTO},
-    model::auth::passkey_challenge::PasskeyChallenge,
     repository::{auth::passkey_challenge_repository, auth::passkey_repository},
     util::auth::webauthn,
 };
@@ -46,13 +45,10 @@ pub async fn save_challenge<T: Serialize>(
         jiff::Timestamp::now() + jiff::SignedDuration::from_mins(CHALLENGE_EXPIRES_MINUTES);
     passkey_challenge_repository::create(
         context,
-        PasskeyChallenge {
-            token: token.clone(),
-            user_id,
-            state: serde_json::to_string(state).map_err(ErrorDTO::map_internal_error)?,
-            expires_at: format_rfc3339(expires_at),
-            ..Default::default()
-        },
+        token.clone(),
+        user_id,
+        serde_json::to_string(state).map_err(ErrorDTO::map_internal_error)?,
+        format_rfc3339(expires_at),
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

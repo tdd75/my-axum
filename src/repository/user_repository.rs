@@ -1,12 +1,123 @@
 use crate::core::context::Context;
+use crate::core::db::filter::FieldFilter;
 use crate::core::db::ordering::SortOrder;
 use crate::core::db::pagination::calculate_offset;
-use crate::model::user::User;
+use crate::model::user::{User, resolve_display_name};
 use crate::util::time::now_rfc3339;
-use color_eyre::Result;
-use color_eyre::eyre;
+use color_eyre::{Result, eyre};
 use toasty::stmt::{List, Query};
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Default)]
+pub struct NewUser {
+    pub email: String,
+    pub password: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub display_name: Option<String>,
+    pub phone: Option<String>,
+    pub avatar: Option<String>,
+    pub role: String,
+    pub email_verified_at: Option<String>,
+    pub google_linked_at: Option<String>,
+    pub disabled_at: Option<String>,
+    pub storage_quota_bytes: Option<i64>,
+}
+
+/// Partial update for `User`. Outer `Option` tracks whether the field is changed;
+/// `Some(None)` clears a nullable column.
+#[derive(Debug, Clone, Default)]
+#[must_use]
+pub struct UserChangeset {
+    pub email: Option<String>,
+    pub password: Option<String>,
+    pub first_name: Option<Option<String>>,
+    pub last_name: Option<Option<String>>,
+    pub display_name: Option<Option<String>>,
+    pub phone: Option<Option<String>>,
+    pub avatar: Option<Option<String>>,
+    pub role: Option<String>,
+    pub email_verified_at: Option<Option<String>>,
+    pub google_linked_at: Option<Option<String>>,
+    pub disabled_at: Option<Option<String>>,
+    pub storage_quota_bytes: Option<Option<i64>>,
+}
+
+impl UserChangeset {
+    pub fn email(mut self, value: String) -> Self {
+        self.email = Some(value);
+        self
+    }
+
+    pub fn password(mut self, value: String) -> Self {
+        self.password = Some(value);
+        self
+    }
+
+    pub fn first_name(mut self, value: Option<String>) -> Self {
+        self.first_name = Some(value);
+        self
+    }
+
+    pub fn last_name(mut self, value: Option<String>) -> Self {
+        self.last_name = Some(value);
+        self
+    }
+
+    pub fn display_name(mut self, value: Option<String>) -> Self {
+        self.display_name = Some(value);
+        self
+    }
+
+    pub fn phone(mut self, value: Option<String>) -> Self {
+        self.phone = Some(value);
+        self
+    }
+
+    pub fn avatar(mut self, value: Option<String>) -> Self {
+        self.avatar = Some(value);
+        self
+    }
+
+    pub fn role(mut self, value: String) -> Self {
+        self.role = Some(value);
+        self
+    }
+
+    pub fn email_verified_at(mut self, value: Option<String>) -> Self {
+        self.email_verified_at = Some(value);
+        self
+    }
+
+    pub fn google_linked_at(mut self, value: Option<String>) -> Self {
+        self.google_linked_at = Some(value);
+        self
+    }
+
+    pub fn disabled_at(mut self, value: Option<String>) -> Self {
+        self.disabled_at = Some(value);
+        self
+    }
+
+    pub fn storage_quota_bytes(mut self, value: Option<i64>) -> Self {
+        self.storage_quota_bytes = Some(value);
+        self
+    }
+
+    pub fn with_resolved_display_name(self, user: &User) -> Self {
+        let name = resolve_display_name(
+            self.display_name.as_ref().unwrap_or(&user.display_name),
+            self.first_name.as_ref().unwrap_or(&user.first_name),
+            self.last_name.as_ref().unwrap_or(&user.last_name),
+            self.email.as_deref().unwrap_or(&user.email),
+        );
+        if self.display_name.is_some() || user.display_name.as_ref() != Some(&name) {
+            self.display_name(Some(name))
+        } else {
+            self
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UserOrderByField {
@@ -22,9 +133,13 @@ pub enum UserOrderByField {
 pub struct UserSearchParams<'a> {
     pub ids: Option<&'a [Uuid]>,
     pub email: Option<&'a str>,
-    pub first_name: Option<&'a str>,
-    pub last_name: Option<&'a str>,
+    pub first_name: FieldFilter<&'a str>,
+    pub last_name: FieldFilter<&'a str>,
     pub role: Option<&'a str>,
+    pub email_verified_at: FieldFilter<&'a str>,
+    pub google_linked_at: FieldFilter<&'a str>,
+    pub disabled_at: FieldFilter<&'a str>,
+    pub storage_quota_bytes: FieldFilter<i64>,
     pub order_by: Vec<(UserOrderByField, SortOrder)>,
     pub page: Option<u64>,
     pub page_size: Option<u64>,
@@ -47,18 +162,31 @@ pub async fn search(
         let pattern = format!("%{email}%");
         query = query.filter(User::fields().email().like(pattern));
     }
-    if let Some(first_name) = params.first_name {
-        let pattern = format!("%{first_name}%");
-        query = query.filter(User::fields().first_name().like(pattern));
-    }
-    if let Some(last_name) = params.last_name {
-        let pattern = format!("%{last_name}%");
-        query = query.filter(User::fields().last_name().like(pattern));
-    }
-
+    query = params
+        .first_name
+        .apply_with(query, User::fields().first_name(), |f, v| {
+            f.like(format!("%{v}%"))
+        });
+    query = params
+        .last_name
+        .apply_with(query, User::fields().last_name(), |f, v| {
+            f.like(format!("%{v}%"))
+        });
     if let Some(role) = params.role {
         query = query.filter(User::fields().role().eq(role));
     }
+    query = params
+        .email_verified_at
+        .apply_eq(query, User::fields().email_verified_at());
+    query = params
+        .google_linked_at
+        .apply_eq(query, User::fields().google_linked_at());
+    query = params
+        .disabled_at
+        .apply_eq(query, User::fields().disabled_at());
+    query = params
+        .storage_quota_bytes
+        .apply_eq(query, User::fields().storage_quota_bytes());
 
     let total_count = query.clone().count().exec(&mut txn).await? as usize;
 
@@ -100,32 +228,36 @@ pub async fn find_by_email(context: &Context, email: &str) -> Result<Option<User
         .await?)
 }
 
-pub async fn create(context: &Context, user: User) -> Result<User> {
+pub async fn create(context: &Context, new: NewUser) -> Result<User> {
     let mut txn = context.txn();
 
     let now = now_rfc3339();
     let current_user_id = context.user.as_ref().map(|u| u.id);
-
-    let role = if user.role.is_empty() {
+    let role = if new.role.is_empty() {
         "user".to_string()
     } else {
-        user.role.clone()
+        new.role
     };
+    let display_name = Some(resolve_display_name(
+        &new.display_name,
+        &new.first_name,
+        &new.last_name,
+        &new.email,
+    ));
 
-    let display_name = Some(user.resolved_display_name());
     let user = User::create()
-        .email(user.email)
-        .password(user.password)
-        .first_name(user.first_name)
-        .last_name(user.last_name)
+        .email(new.email)
+        .password(new.password)
+        .first_name(new.first_name)
+        .last_name(new.last_name)
         .display_name(display_name)
-        .phone(user.phone)
-        .avatar(user.avatar)
+        .phone(new.phone)
+        .avatar(new.avatar)
         .role(role)
-        .email_verified_at(user.email_verified_at)
-        .google_linked_at(user.google_linked_at)
-        .disabled_at(user.disabled_at)
-        .storage_quota_bytes(user.storage_quota_bytes)
+        .email_verified_at(new.email_verified_at)
+        .google_linked_at(new.google_linked_at)
+        .disabled_at(new.disabled_at)
+        .storage_quota_bytes(new.storage_quota_bytes)
         .created_at(Some(now.clone()))
         .updated_at(Some(now))
         .created_user_id(current_user_id)
@@ -136,53 +268,51 @@ pub async fn create(context: &Context, user: User) -> Result<User> {
     Ok(user)
 }
 
-pub async fn update(context: &Context, mut user: User) -> Result<User> {
-    let mut txn = context.txn();
-
-    if find_by_id(context, user.id).await?.is_none() {
-        return Err(eyre::eyre!("User not found"));
+pub async fn update(context: &Context, id: Uuid, changes: UserChangeset) -> Result<User> {
+    let mut query = User::filter(User::fields().id().eq(id))
+        .update()
+        .updated_at(Some(now_rfc3339()))
+        .updated_user_id(context.user.as_ref().map(|u| u.id));
+    if let Some(value) = changes.email {
+        query = query.email(value);
     }
-
-    user.updated_at = Some(now_rfc3339());
-    user.updated_user_id = context.user.as_ref().map(|u| u.id);
-    let email = user.email.clone();
-    let password = user.password.clone();
-    let first_name = user.first_name.clone();
-    let last_name = user.last_name.clone();
-    let display_name = user.display_name.clone();
-    let phone = user.phone.clone();
-    let avatar = user.avatar.clone();
-    let created_at = user.created_at.clone();
-    let updated_at = user.updated_at.clone();
-    let created_user_id = user.created_user_id;
-    let updated_user_id = user.updated_user_id;
-    let role = user.role.clone();
-    let email_verified_at = user.email_verified_at.clone();
-    let google_linked_at = user.google_linked_at.clone();
-    let disabled_at = user.disabled_at.clone();
-    let storage_quota_bytes = user.storage_quota_bytes;
-
-    user.update()
-        .email(email)
-        .password(password)
-        .first_name(first_name)
-        .last_name(last_name)
-        .display_name(display_name)
-        .phone(phone)
-        .avatar(avatar)
-        .created_at(created_at)
-        .updated_at(updated_at)
-        .created_user_id(created_user_id)
-        .updated_user_id(updated_user_id)
-        .role(role)
-        .email_verified_at(email_verified_at)
-        .google_linked_at(google_linked_at)
-        .disabled_at(disabled_at)
-        .storage_quota_bytes(storage_quota_bytes)
-        .exec(&mut txn)
-        .await?;
-
-    Ok(user)
+    if let Some(value) = changes.password {
+        query = query.password(value);
+    }
+    if let Some(value) = changes.first_name {
+        query = query.first_name(value);
+    }
+    if let Some(value) = changes.last_name {
+        query = query.last_name(value);
+    }
+    if let Some(value) = changes.display_name {
+        query = query.display_name(value);
+    }
+    if let Some(value) = changes.phone {
+        query = query.phone(value);
+    }
+    if let Some(value) = changes.avatar {
+        query = query.avatar(value);
+    }
+    if let Some(value) = changes.role {
+        query = query.role(value);
+    }
+    if let Some(value) = changes.email_verified_at {
+        query = query.email_verified_at(value);
+    }
+    if let Some(value) = changes.google_linked_at {
+        query = query.google_linked_at(value);
+    }
+    if let Some(value) = changes.disabled_at {
+        query = query.disabled_at(value);
+    }
+    if let Some(value) = changes.storage_quota_bytes {
+        query = query.storage_quota_bytes(value);
+    }
+    query.exec(&mut context.txn()).await?;
+    find_by_id(context, id)
+        .await?
+        .ok_or_else(|| eyre::eyre!("User not found"))
 }
 
 fn apply_query_order(query: Query<List<User>>, params: &UserSearchParams<'_>) -> Query<List<User>> {

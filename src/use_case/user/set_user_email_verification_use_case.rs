@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use crate::util::time::now_rfc3339;
 use axum::http::StatusCode;
 use uuid::Uuid;
@@ -17,13 +18,14 @@ pub async fn execute(
     user_id: Uuid,
     dto: UserEmailVerificationDTO,
 ) -> Result<ResponseDTO<UserDTO>, ErrorDTO> {
-    let mut user = user_service::read(context, user_id).await?;
+    let user = user_service::read(context, user_id).await?;
+    let mut changes = UserChangeset::default();
     if !dto.verified {
-        user.email_verified_at = None;
+        changes = changes.email_verified_at(None);
     } else if user.email_verified_at.is_none() {
-        user.email_verified_at = Some(now_rfc3339());
+        changes = changes.email_verified_at(Some(now_rfc3339()));
     }
-    let user = user_repository::update(context, user)
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(

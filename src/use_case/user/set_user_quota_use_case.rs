@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::StatusCode;
 use uuid::Uuid;
 
@@ -16,11 +17,12 @@ pub async fn execute(
     user_id: Uuid,
     dto: UserQuotaDTO,
 ) -> Result<ResponseDTO<UserDTO>, ErrorDTO> {
-    let mut user = user_service::read(context, user_id).await?;
-    user.storage_quota_bytes = dto
+    let user = user_service::read(context, user_id).await?;
+    let quota = dto
         .quota_bytes
         .map(|bytes| i64::try_from(bytes).unwrap_or(i64::MAX));
-    let user = user_repository::update(context, user)
+    let changes = UserChangeset::default().storage_quota_bytes(quota);
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(

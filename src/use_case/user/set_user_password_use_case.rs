@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::StatusCode;
 use uuid::Uuid;
 
@@ -18,13 +19,14 @@ pub async fn execute(
     user_id: Uuid,
     dto: UserPasswordDTO,
 ) -> Result<ResponseDTO<UserDTO>, ErrorDTO> {
-    let mut user = user_service::read(context, user_id).await?;
+    let user = user_service::read(context, user_id).await?;
     password::validate_password_strength(&dto.password)
         .map_err(|e| ErrorDTO::new(StatusCode::BAD_REQUEST, e.to_string()))?;
-    user.password = password::hash_password_string(&dto.password)
+    let hash = password::hash_password_string(&dto.password)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    let user = user_repository::update(context, user)
+    let changes = UserChangeset::default().password(hash);
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     session_service::revoke_sessions(context, user.id).await?;

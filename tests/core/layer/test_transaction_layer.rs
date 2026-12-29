@@ -7,7 +7,7 @@ use axum::{
     routing::get,
 };
 use my_axum::core::{context::Context, layer::transaction_layer::transaction_middleware};
-use my_axum::{model::user::User, repository::user_repository};
+use my_axum::repository::user_repository::{self, NewUser};
 use tower::ServiceExt;
 
 use crate::setup::app::TestApp;
@@ -104,7 +104,7 @@ async fn test_transaction_middleware_commits_successful_response() {
             get(|Extension(context): Extension<Context>| async move {
                 user_repository::create(
                     &context,
-                    User {
+                    NewUser {
                         email: "middleware-commit@example.com".to_string(),
                         password: "password".to_string(),
                         ..Default::default()
@@ -150,7 +150,7 @@ async fn test_transaction_middleware_rolls_back_error_response() {
             get(|Extension(context): Extension<Context>| async move {
                 user_repository::create(
                     &context,
-                    User {
+                    NewUser {
                         email: "middleware-rollback@example.com".to_string(),
                         password: "password".to_string(),
                         ..Default::default()

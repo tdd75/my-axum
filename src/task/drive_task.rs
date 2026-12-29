@@ -23,7 +23,11 @@ use crate::{
     },
     dto::drive_dto::DriveDirection,
     model::{folder::Folder, upload::Upload, user::User},
-    repository::{drive_account_repository, folder_repository, upload_repository, user_repository},
+    repository::{
+        drive_account_repository, folder_repository,
+        upload_repository::{self, NewUpload},
+        user_repository,
+    },
     service::{
         drive_service::{self, Credentials},
         upload_service,
@@ -336,16 +340,7 @@ impl<'a> Copier<'a> {
             return Ok(folder.id);
         }
         let context = self.context().await?;
-        let folder = folder_repository::create(
-            &context,
-            Folder {
-                user_id: self.user.id,
-                parent_id: parent,
-                name: name.to_string(),
-                ..Default::default()
-            },
-        )
-        .await?;
+        let folder = folder_repository::create(&context, self.user.id, parent, name).await?;
         context.commit().await?;
         let id = folder.id;
         self.folders.push(folder);
@@ -424,7 +419,7 @@ impl<'a> Copier<'a> {
         let context = self.context().await?;
         let upload = upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: self.user.id,
                 kind: UploadKind::File.as_ref().to_string(),
                 object_key,

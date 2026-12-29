@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use crate::{
     core::{
         context::Context,
@@ -18,14 +19,14 @@ pub async fn execute(
     dto: ResetPasswordDTO,
 ) -> Result<ResponseDTO<()>, ErrorDTO> {
     user_service::validate_password(&dto.new_password, &context.locale)?;
-    let (mut user, _) =
-        verification_service::check_reset_otp(context, &dto.email, &dto.otp).await?;
+    let (user, _) = verification_service::check_reset_otp(context, &dto.email, &dto.otp).await?;
 
-    user.password = hash_password_string(&dto.new_password)
+    let hash = hash_password_string(&dto.new_password)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
+    let changes = UserChangeset::default().password(hash);
     let user_id = user.id;
-    let user = user_repository::update(context, user)
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     // The emailed code proved ownership.

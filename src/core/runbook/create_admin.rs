@@ -1,12 +1,10 @@
 use async_trait::async_trait;
-use uuid::Uuid;
 
 use crate::{
     config::setting::Setting,
     constant::ROLE_ADMIN,
     core::context::Context,
-    model::user::User,
-    repository::user_repository,
+    repository::user_repository::{self, NewUser, UserChangeset},
     service::{auth::session_service, user_service},
     util::{auth::password, time::now_rfc3339},
 };
@@ -133,7 +131,7 @@ async fn create_or_promote_admin(
     email: &str,
     hashed_password: Option<String>,
 ) -> Result<String, RunbookError> {
-    if let Some(mut existing) = user_service::find_by_email(context, email)
+    if let Some(existing) = user_service::find_by_email(context, email)
         .await
         .map_err(|e| RunbookError::internal_error(e.message))?
     {
@@ -146,13 +144,13 @@ async fn create_or_promote_admin(
             return Ok(format!("User '{email}' is already an admin"));
         }
         if existing.email_verified_at.is_some() {
-            existing.role = ROLE_ADMIN.to_string();
+            let mut changes = UserChangeset::default().role(ROLE_ADMIN.to_string());
             let updated_password = hashed_password.is_some();
             if let Some(hash) = hashed_password {
-                existing.password = hash;
+                changes = changes.password(hash);
             }
             let user_id = existing.id;
-            user_repository::update(context, existing)
+            user_repository::update(context, user_id, changes)
                 .await
                 .map_err(RunbookError::internal_error)?;
             if updated_password {
@@ -183,26 +181,12 @@ async fn create_or_promote_admin(
         ),
     };
 
-    let admin = User {
-        id: Uuid::nil(),
+    let admin = NewUser {
         email: email.to_string(),
         password,
         role: ROLE_ADMIN.to_string(),
         email_verified_at,
-        google_linked_at: None,
-        disabled_at: None,
-        storage_quota_bytes: None,
-        first_name: None,
-        last_name: None,
-        display_name: None,
-        phone: None,
-        avatar: None,
-        created_at: None,
-        updated_at: None,
-        created_user_id: None,
-        updated_user_id: None,
-        password_reset_tokens: toasty::Deferred::default(),
-        refresh_tokens: toasty::Deferred::default(),
+        ..Default::default()
     };
     user_repository::create(context, admin)
         .await

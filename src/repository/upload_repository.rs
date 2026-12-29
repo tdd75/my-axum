@@ -2,31 +2,100 @@ use crate::util::time::now_rfc3339;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use color_eyre::Result;
+use color_eyre::{Result, eyre};
 use toasty::Executor;
 use toasty::stmt::{List, Query};
 
 use crate::core::context::Context;
+use crate::core::db::filter::FieldFilter;
 use crate::core::db::ordering::SortOrder;
 use crate::core::db::pagination::calculate_offset;
 use crate::model::upload::Upload;
 use crate::util::text::nfc;
 
-pub async fn create(context: &Context, upload: Upload) -> Result<Upload> {
-    let mut txn = context.txn();
+#[derive(Debug, Clone, Default)]
+pub struct NewUpload {
+    pub user_id: Uuid,
+    pub kind: String,
+    pub object_key: String,
+    pub folder_id: Option<Uuid>,
+    pub name: Option<String>,
+    pub thumbnail_key: Option<String>,
+    pub storyboard_key: Option<String>,
+    pub share_token: Option<String>,
+    pub content_type: String,
+    pub size: i64,
+    pub status: String,
+}
 
+/// Partial update for `Upload`. Outer `Option` tracks whether the field is changed;
+/// `Some(None)` clears a nullable column.
+#[derive(Debug, Clone, Default)]
+#[must_use]
+pub struct UploadChangeset {
+    pub folder_id: Option<Option<Uuid>>,
+    pub name: Option<Option<String>>,
+    pub thumbnail_key: Option<Option<String>>,
+    pub storyboard_key: Option<Option<String>>,
+    pub share_token: Option<Option<String>>,
+    pub status: Option<String>,
+}
+
+impl UploadChangeset {
+    pub fn folder_id(mut self, value: Option<Uuid>) -> Self {
+        self.folder_id = Some(value);
+        self
+    }
+
+    pub fn name(mut self, value: Option<String>) -> Self {
+        self.name = Some(value);
+        self
+    }
+
+    pub fn thumbnail_key(mut self, value: Option<String>) -> Self {
+        self.thumbnail_key = Some(value);
+        self
+    }
+
+    pub fn storyboard_key(mut self, value: Option<String>) -> Self {
+        self.storyboard_key = Some(value);
+        self
+    }
+
+    pub fn share_token(mut self, value: Option<String>) -> Self {
+        self.share_token = Some(value);
+        self
+    }
+
+    pub fn status(mut self, value: String) -> Self {
+        self.status = Some(value);
+        self
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.folder_id.is_none()
+            && self.name.is_none()
+            && self.thumbnail_key.is_none()
+            && self.storyboard_key.is_none()
+            && self.share_token.is_none()
+            && self.status.is_none()
+    }
+}
+
+pub async fn create(context: &Context, new: NewUpload) -> Result<Upload> {
+    let mut txn = context.txn();
     Ok(Upload::create()
-        .user_id(upload.user_id)
-        .kind(upload.kind)
-        .object_key(upload.object_key)
-        .folder_id(upload.folder_id)
-        .name(upload.name.as_deref().map(nfc))
-        .thumbnail_key(upload.thumbnail_key)
-        .storyboard_key(upload.storyboard_key)
-        .share_token(upload.share_token)
-        .content_type(upload.content_type)
-        .size(upload.size)
-        .status(upload.status)
+        .user_id(new.user_id)
+        .kind(new.kind)
+        .object_key(new.object_key)
+        .folder_id(new.folder_id)
+        .name(new.name.as_deref().map(nfc))
+        .thumbnail_key(new.thumbnail_key)
+        .storyboard_key(new.storyboard_key)
+        .share_token(new.share_token)
+        .content_type(new.content_type)
+        .size(new.size)
+        .status(new.status)
         .created_at(now_rfc3339())
         .exec(&mut txn)
         .await?)
@@ -99,91 +168,32 @@ pub async fn find_unfinished_exports(
     Ok(uploads)
 }
 
-pub async fn update_thumbnail(
-    context: &Context,
-    mut upload: Upload,
-    thumbnail_key: &str,
-) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload
-        .update()
-        .thumbnail_key(Some(thumbnail_key.to_string()))
-        .exec(&mut txn)
-        .await?;
-    Ok(upload)
-}
-
-pub async fn update_storyboard(
-    context: &Context,
-    mut upload: Upload,
-    storyboard_key: &str,
-) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload
-        .update()
-        .storyboard_key(Some(storyboard_key.to_string()))
-        .exec(&mut txn)
-        .await?;
-    Ok(upload)
-}
-
-pub async fn update_share_token(
-    context: &Context,
-    mut upload: Upload,
-    share_token: Option<String>,
-) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload
-        .update()
-        .share_token(share_token)
-        .exec(&mut txn)
-        .await?;
-    Ok(upload)
-}
-
-pub async fn update_name(context: &Context, mut upload: Upload, name: String) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload
-        .update()
-        .name(Some(nfc(&name)))
-        .exec(&mut txn)
-        .await?;
-    Ok(upload)
-}
-
-pub async fn update_folder(
-    context: &Context,
-    mut upload: Upload,
-    folder_id: Option<Uuid>,
-) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload.update().folder_id(folder_id).exec(&mut txn).await?;
-    Ok(upload)
-}
-
-/// Points an upload at new content after it changed elsewhere.
-pub async fn update_content(
-    context: &Context,
-    mut upload: Upload,
-    content_type: String,
-    size: i64,
-) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload
-        .update()
-        .content_type(content_type)
-        .size(size)
-        .thumbnail_key(None)
-        .storyboard_key(None)
-        .exec(&mut txn)
-        .await?;
-    Ok(upload)
-}
-
-pub async fn update_status(context: &Context, mut upload: Upload, status: &str) -> Result<Upload> {
-    let mut txn = context.txn();
-    upload.update().status(status).exec(&mut txn).await?;
-    Ok(upload)
+pub async fn update(context: &Context, id: Uuid, changes: UploadChangeset) -> Result<Upload> {
+    if !changes.is_empty() {
+        let mut query = Upload::filter(Upload::fields().id().eq(id)).update();
+        if let Some(value) = changes.folder_id {
+            query = query.folder_id(value);
+        }
+        if let Some(value) = changes.name {
+            query = query.name(value.as_deref().map(nfc));
+        }
+        if let Some(value) = changes.thumbnail_key {
+            query = query.thumbnail_key(value);
+        }
+        if let Some(value) = changes.storyboard_key {
+            query = query.storyboard_key(value);
+        }
+        if let Some(value) = changes.share_token {
+            query = query.share_token(value);
+        }
+        if let Some(value) = changes.status {
+            query = query.status(value);
+        }
+        query.exec(&mut context.txn()).await?;
+    }
+    find_by_id(context, id)
+        .await?
+        .ok_or_else(|| eyre::eyre!("Upload not found"))
 }
 
 pub async fn delete_by_object_keys(context: &Context, object_keys: &[String]) -> Result<()> {
@@ -207,19 +217,23 @@ pub enum UploadOrderByField {
     CreatedAt,
 }
 
-/// `folder` limits the search to one folder (`Some(None)` is the top level); `None` searches all.
-#[allow(clippy::too_many_arguments)]
+#[derive(Default)]
+pub struct UploadSearchParams<'a> {
+    pub folder_id: FieldFilter<Uuid>,
+    pub share_token: FieldFilter<&'a str>,
+    pub name: Option<&'a str>,
+    pub extensions: &'a [&'a str],
+    pub content_type_prefixes: Option<&'a [&'a str]>,
+    pub order_by: &'a [(UploadOrderByField, SortOrder)],
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
+}
+
 pub async fn search_by_user(
     context: &Context,
     user_id: Uuid,
     kind: &str,
-    folder: Option<Option<Uuid>>,
-    name: Option<&str>,
-    extensions: &[&str],
-    content_type_prefixes: Option<&[&str]>,
-    order_by: &[(UploadOrderByField, SortOrder)],
-    page: Option<u64>,
-    page_size: Option<u64>,
+    params: &UploadSearchParams<'_>,
 ) -> Result<(Vec<Upload>, usize)> {
     let mut txn = context.txn();
     let mut query = Query::<List<Upload>>::all()
@@ -230,14 +244,13 @@ pub async fn search_by_user(
                 .status()
                 .eq(crate::constant::UPLOAD_STATUS_ATTACHED),
         );
-    match folder {
-        Some(Some(folder_id)) => {
-            query = query.filter(Upload::fields().folder_id().eq(Some(folder_id)));
-        }
-        Some(None) => query = query.filter(Upload::fields().folder_id().is_none()),
-        None => {}
-    }
-    if let Some(prefixes) = content_type_prefixes {
+    query = params
+        .folder_id
+        .apply_eq(query, Upload::fields().folder_id());
+    query = params
+        .share_token
+        .apply_eq(query, Upload::fields().share_token());
+    if let Some(prefixes) = params.content_type_prefixes {
         let matches = prefixes
             .iter()
             .map(|prefix| {
@@ -259,10 +272,11 @@ pub async fn search_by_user(
             Upload::fields().name().like_with_escape(pattern, '\\')
         }
     };
-    if let Some(name) = name {
+    if let Some(name) = params.name {
         query = query.filter(name_like(format!("%{}%", escape_like(&nfc(name)))));
     }
-    let any_extension = extensions
+    let any_extension = params
+        .extensions
         .iter()
         .map(|extension| name_like(format!("%.{}", escape_like(&nfc(extension)))))
         .reduce(|any, next| any.or(next));
@@ -271,7 +285,7 @@ pub async fn search_by_user(
     }
     let total_count = query.clone().count().exec(&mut txn).await? as usize;
 
-    for (field, order) in order_by {
+    for (field, order) in params.order_by {
         query = match (field, order) {
             (UploadOrderByField::Name, SortOrder::Asc) => {
                 query.order_by(Upload::fields().name().asc())
@@ -294,9 +308,9 @@ pub async fn search_by_user(
         };
     }
     let mut query = query.order_by(Upload::fields().id().desc());
-    if let Some(page_size) = page_size {
+    if let Some(page_size) = params.page_size {
         query = query.limit(page_size as usize);
-        let offset = calculate_offset(page, page_size) as usize;
+        let offset = calculate_offset(params.page, page_size) as usize;
         if offset > 0 {
             query = query.offset(offset);
         }

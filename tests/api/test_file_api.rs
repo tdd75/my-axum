@@ -1,7 +1,10 @@
 use my_axum::{
     core::context::Context,
-    model::{folder::Folder, upload::Upload},
-    repository::{folder_repository, upload_repository, user_repository},
+    repository::{
+        folder_repository,
+        upload_repository::{self, NewUpload, UploadChangeset},
+        user_repository,
+    },
 };
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
@@ -133,7 +136,7 @@ async fn test_file_export_rejects_when_queue_is_full() {
     for index in 0..5 {
         upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: user.id,
                 kind: "export".to_string(),
                 object_key: format!("export/queued-{index}.zip"),
@@ -169,7 +172,7 @@ async fn test_file_export_cancel() {
     let key = format!("export/{}/task-1.zip", user.id);
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: user.id,
             kind: "export".to_string(),
             object_key: key.clone(),
@@ -207,7 +210,7 @@ async fn test_file_export_cancel() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: user.id,
             kind: "export".to_string(),
             object_key: zip_key.clone(),
@@ -255,7 +258,7 @@ async fn test_presign_rejects_uploads_over_quota() {
         .unwrap();
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: user.id,
             kind: "file".to_string(),
             object_key: "file/big.bin".to_string(),
@@ -302,7 +305,7 @@ async fn insert_files(test_app: &TestApp, files: &[(&str, i64)]) -> Vec<Uuid> {
     for (name, size) in files {
         let upload = upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: user.id,
                 kind: "file".to_string(),
                 object_key: format!("file/{name}"),
@@ -446,9 +449,13 @@ async fn test_file_lists_video_storyboard() {
         .await
         .unwrap()
         .unwrap();
-    upload_repository::update_storyboard(&context, upload, "storyboard/file/clip.mp4.jpg")
-        .await
-        .unwrap();
+    upload_repository::update(
+        &context,
+        upload.id,
+        UploadChangeset::default().storyboard_key(Some("storyboard/file/clip.mp4.jpg".to_string())),
+    )
+    .await
+    .unwrap();
     context.commit().await.unwrap();
 
     let list: Value = Client::new()
@@ -643,13 +650,7 @@ async fn insert_tree(test_app: &TestApp) {
         .unwrap()
         .unwrap();
     let folder = async |name: &str, parent_id: Option<Uuid>| {
-        let folder = Folder {
-            user_id: user.id,
-            parent_id,
-            name: name.to_string(),
-            ..Default::default()
-        };
-        folder_repository::create(&context, folder)
+        folder_repository::create(&context, user.id, parent_id, name)
             .await
             .unwrap()
             .id
@@ -667,7 +668,7 @@ async fn insert_tree(test_app: &TestApp) {
         (Some(a), "a2.txt"),
     ];
     for (folder_id, name) in files {
-        let upload = Upload {
+        let upload = NewUpload {
             user_id: user.id,
             kind: "file".to_string(),
             object_key: format!("file/{name}"),

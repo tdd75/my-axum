@@ -5,7 +5,7 @@ mod register_use_case_tests {
     use my_axum::{
         core::context::Context,
         dto::{auth_dto::RegisterDTO, user_dto::UserCreateDTO},
-        repository::user_repository,
+        repository::user_repository::{self, UserChangeset},
         use_case::{auth::register_use_case, user::create_user_use_case},
     };
 
@@ -51,12 +51,13 @@ mod register_use_case_tests {
             .await
             .unwrap()
             .data;
-        let mut user = user_repository::find_by_id(&context, user.id)
-            .await
-            .unwrap()
-            .unwrap();
-        user.email_verified_at = Some("2026-01-01T00:00:00Z".to_string());
-        user_repository::update(&context, user).await.unwrap();
+        user_repository::update(
+            &context,
+            user.id,
+            UserChangeset::default().email_verified_at(Some("2026-01-01T00:00:00Z".to_string())),
+        )
+        .await
+        .unwrap();
 
         // Try to register with the same email
         let dto = RegisterDTO {

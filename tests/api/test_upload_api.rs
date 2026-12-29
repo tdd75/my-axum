@@ -68,7 +68,7 @@ async fn test_unverified_user_has_no_session() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let user = my_axum::repository::user_repository::create(
         &context,
-        my_axum::model::user::User {
+        my_axum::repository::user_repository::NewUser {
             email: "fresh@example.com".to_string(),
             role: "user".to_string(),
             ..Default::default()

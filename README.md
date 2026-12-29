@@ -300,7 +300,7 @@ Runtime code is grouped by function first, then by module where useful:
 - `src/dto/*_dto.rs`: API-facing data shapes.
 - `src/use_case/<module>/*_use_case.rs`: endpoint workflow and transaction-aware orchestration.
 - `src/service/*_service.rs`: reusable behavior shared across use cases.
-- `src/repository/*_repository.rs`: Toasty query and persistence code.
+- `src/repository/*_repository.rs`: Toasty query and persistence code. Multi-field entities (`User`, `Upload`) take typed `New*` / `*Changeset` inputs so partial updates touch only set columns, `Some(None)` clears nullable columns, and repositories own audit/timestamp fields. Search filters on nullable columns use `FieldFilter<T>` (`Any`, `IsNull`, `IsNotNull`, `Value`).
 - `src/task/*_task.rs`: background task handlers.
 - `src/model/*.rs`: Toasty models, kept flat until a larger cohesive group warrants its own module.
 - `src/constant/`: app constants.

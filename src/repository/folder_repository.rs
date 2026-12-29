@@ -7,12 +7,17 @@ use crate::core::context::Context;
 use crate::model::folder::Folder;
 use crate::util::text::nfc;
 
-pub async fn create(context: &Context, folder: Folder) -> Result<Folder> {
+pub async fn create(
+    context: &Context,
+    user_id: Uuid,
+    parent_id: Option<Uuid>,
+    name: &str,
+) -> Result<Folder> {
     let mut txn = context.txn();
     Ok(Folder::create()
-        .user_id(folder.user_id)
-        .parent_id(folder.parent_id)
-        .name(nfc(&folder.name))
+        .user_id(user_id)
+        .parent_id(parent_id)
+        .name(nfc(name))
         .created_at(now_rfc3339())
         .exec(&mut txn)
         .await?)
@@ -58,9 +63,9 @@ pub async fn update_share_token(
     Ok(folder)
 }
 
-pub async fn update_name(context: &Context, mut folder: Folder, name: String) -> Result<Folder> {
+pub async fn update_name(context: &Context, mut folder: Folder, name: &str) -> Result<Folder> {
     let mut txn = context.txn();
-    folder.update().name(nfc(&name)).exec(&mut txn).await?;
+    folder.update().name(nfc(name)).exec(&mut txn).await?;
     Ok(folder)
 }
 

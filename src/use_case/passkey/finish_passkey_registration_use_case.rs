@@ -8,8 +8,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::passkey_dto::{FinishPasskeyRegistrationDTO, PasskeyDTO},
-    model::auth::passkey::Passkey,
-    repository::auth::passkey_repository,
+    repository::auth::passkey_repository::{self, NewPasskey},
     service::{auth::passkey_service, auth::session_service},
     util::auth::webauthn::encode_credential_id,
 };
@@ -51,13 +50,12 @@ pub async fn execute(
         .unwrap_or_else(|| t!("passkey.default_name", locale = &context.locale).to_string());
     let passkey = passkey_repository::create(
         context,
-        Passkey {
+        NewPasskey {
             user_id: user.id,
             user_handle: passkey_service::user_handle(context, user.id).await?,
             credential_id,
             name,
             credential: serde_json::to_string(&key).map_err(ErrorDTO::map_internal_error)?,
-            ..Default::default()
         },
     )
     .await

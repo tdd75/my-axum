@@ -19,7 +19,7 @@ pub async fn execute(
 ) -> Result<ResponseDTO<FolderDTO>, ErrorDTO> {
     let folder = folder_service::find_owned(context, id).await?;
     let name = folder_service::validate_name(context, &dto.name)?;
-    let folder = folder_repository::update_name(context, folder, name)
+    let folder = folder_repository::update_name(context, folder, &name)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(StatusCode::OK, folder.into()))

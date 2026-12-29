@@ -1,7 +1,6 @@
 use jiff::{SignedDuration, Timestamp};
 use my_axum::core::runbook;
 use my_axum::util::time::format_rfc3339;
-use uuid::Uuid;
 
 use crate::setup::app::TestApp;
 
@@ -59,52 +58,22 @@ async fn delete_refresh_tokens_by_email_removes_only_target_users_tokens() {
 
     let target_user = my_axum::repository::user_repository::create(
         &context,
-        my_axum::model::user::User {
-            email_verified_at: None,
-            google_linked_at: None,
-            disabled_at: None,
-            storage_quota_bytes: None,
-            avatar: None,
+        my_axum::repository::user_repository::NewUser {
             email: "target@example.com".to_string(),
             password: "hashed".to_string(),
-            id: Uuid::nil(),
-            created_at: None,
-            updated_at: None,
-            created_user_id: None,
-            updated_user_id: None,
             role: "user".to_string(),
-            password_reset_tokens: toasty::Deferred::default(),
-            refresh_tokens: toasty::Deferred::default(),
-            phone: None,
-            first_name: None,
-            last_name: None,
-            display_name: None,
+            ..Default::default()
         },
     )
     .await
     .unwrap();
     let other_user = my_axum::repository::user_repository::create(
         &context,
-        my_axum::model::user::User {
-            email_verified_at: None,
-            google_linked_at: None,
-            disabled_at: None,
-            storage_quota_bytes: None,
-            avatar: None,
+        my_axum::repository::user_repository::NewUser {
             email: "other@example.com".to_string(),
             password: "hashed".to_string(),
-            id: Uuid::nil(),
-            created_at: None,
-            updated_at: None,
-            created_user_id: None,
-            updated_user_id: None,
             role: "user".to_string(),
-            password_reset_tokens: toasty::Deferred::default(),
-            refresh_tokens: toasty::Deferred::default(),
-            phone: None,
-            first_name: None,
-            last_name: None,
-            display_name: None,
+            ..Default::default()
         },
     )
     .await
@@ -113,17 +82,11 @@ async fn delete_refresh_tokens_by_email_removes_only_target_users_tokens() {
     for token in ["target_token_1", "target_token_2"] {
         my_axum::repository::auth::refresh_token_repository::create(
             &context,
-            my_axum::model::auth::refresh_token::RefreshToken {
+            my_axum::repository::auth::refresh_token_repository::NewRefreshToken {
                 user_id: target_user.id,
                 token: token.to_string(),
-                session_id: None,
                 expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
-                id: Uuid::nil(),
-                created_at: None,
-
-                user: toasty::Deferred::default(),
-                device_info: None,
-                ip_address: None,
+                ..Default::default()
             },
         )
         .await
@@ -131,17 +94,11 @@ async fn delete_refresh_tokens_by_email_removes_only_target_users_tokens() {
     }
     my_axum::repository::auth::refresh_token_repository::create(
         &context,
-        my_axum::model::auth::refresh_token::RefreshToken {
+        my_axum::repository::auth::refresh_token_repository::NewRefreshToken {
             user_id: other_user.id,
             token: "other_token".to_string(),
-            session_id: None,
             expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
-            id: Uuid::nil(),
-            created_at: None,
-
-            user: toasty::Deferred::default(),
-            device_info: None,
-            ip_address: None,
+            ..Default::default()
         },
     )
     .await
@@ -208,7 +165,7 @@ async fn search_users_filters_case_insensitively_and_paginates() {
     ] {
         my_axum::repository::user_repository::create(
             &context,
-            my_axum::model::user::User {
+            my_axum::repository::user_repository::NewUser {
                 email: email.to_string(),
                 role: role.to_string(),
                 ..Default::default()

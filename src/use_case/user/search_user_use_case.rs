@@ -23,8 +23,8 @@ pub async fn execute(
         context,
         &UserSearchParams {
             email: dto.email.as_deref(),
-            first_name: dto.first_name.as_deref(),
-            last_name: dto.last_name.as_deref(),
+            first_name: dto.first_name.as_deref().into(),
+            last_name: dto.last_name.as_deref().into(),
             role: dto.role.as_deref(),
             order_by: parse_user_order_by(dto.order_by.as_deref()),
             page: dto.page,

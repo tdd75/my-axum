@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::{HeaderMap, StatusCode};
 use rust_i18n::t;
 
@@ -45,10 +46,9 @@ pub async fn execute(
         .map_err(ErrorDTO::map_internal_error)?;
 
     // Update user password
-    let mut user = current_user.clone();
-    user.password = hashed_password;
+    let changes = UserChangeset::default().password(hashed_password);
 
-    let user = user_repository::update(context, user)
+    let user = user_repository::update(context, current_user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

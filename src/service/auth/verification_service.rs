@@ -32,7 +32,7 @@ pub async fn check_reset_otp(
     let user = user_service::find_by_email(context, email)
         .await?
         .ok_or_else(invalid)?;
-    let mut token = password_reset_repository::find_by_user_id(context, user.id)
+    let token = password_reset_repository::find_by_user_id(context, user.id)
         .await
         .map_err(ErrorDTO::map_internal_error)?
         .ok_or_else(invalid)?;
@@ -48,8 +48,8 @@ pub async fn check_reset_otp(
     }
 
     if token.token != otp.trim() {
-        token.retry_count += 1;
-        if token.retry_count >= RESET_OTP_MAX_ATTEMPTS {
+        let retry_count = token.retry_count + 1;
+        if retry_count >= RESET_OTP_MAX_ATTEMPTS {
             password_reset_repository::delete(context, token)
                 .await
                 .map_err(ErrorDTO::map_internal_error)?;
@@ -63,7 +63,7 @@ pub async fn check_reset_otp(
                 .to_string(),
             ));
         }
-        password_reset_repository::update(context, token)
+        password_reset_repository::update_retry_count(context, token, retry_count)
             .await
             .map_err(ErrorDTO::map_internal_error)?;
         return Err(invalid());
@@ -89,11 +89,10 @@ pub async fn check_verify_code(
         .await?
         .filter(|u| u.email_verified_at.is_none())
         .ok_or_else(invalid)?;
-    let mut stored: EmailVerifyCode =
-        email_verify_code_repository::find_by_user_id(context, user.id)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?
-            .ok_or_else(invalid)?;
+    let stored: EmailVerifyCode = email_verify_code_repository::find_by_user_id(context, user.id)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?
+        .ok_or_else(invalid)?;
 
     if stored.expires_at < now_rfc3339() {
         email_verify_code_repository::delete_by_user_id(context, user.id)
@@ -106,8 +105,8 @@ pub async fn check_verify_code(
     }
 
     if stored.code != code.trim() {
-        stored.retry_count += 1;
-        if stored.retry_count >= RESET_OTP_MAX_ATTEMPTS {
+        let retry_count = stored.retry_count + 1;
+        if retry_count >= RESET_OTP_MAX_ATTEMPTS {
             email_verify_code_repository::delete_by_user_id(context, user.id)
                 .await
                 .map_err(ErrorDTO::map_internal_error)?;
@@ -121,7 +120,7 @@ pub async fn check_verify_code(
                 .to_string(),
             ));
         }
-        email_verify_code_repository::update_retry_count(context, stored)
+        email_verify_code_repository::update_retry_count(context, stored, retry_count)
             .await
             .map_err(ErrorDTO::map_internal_error)?;
         return Err(invalid());

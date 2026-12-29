@@ -6,8 +6,8 @@ mod auth_task_tests {
     use my_axum::{
         core::context::Context,
         repository::{
-            auth::refresh_token_repository::{self, RefreshTokenSearchParams},
-            user_repository,
+            auth::refresh_token_repository::{self, NewRefreshToken, RefreshTokenSearchParams},
+            user_repository::{self, NewUser},
         },
         task::auth_task::clean_expired_tokens,
     };
@@ -22,33 +22,20 @@ mod auth_task_tests {
             let context = Context::builder(test_app.begin_transaction().await).build();
 
             // Create a user first
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = NewUser {
                 email: "clean_tokens@example.com".to_string(),
                 password: "password123@".to_string(),
                 first_name: Some("Clean".to_string()),
                 last_name: Some("Tokens".to_string()),
-                display_name: None,
-                phone: None,
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
             let created_user = user_repository::create(&context, user_model).await?;
 
             // Create expired and valid tokens
             for i in 1..=3 {
                 // Expired tokens
-                let expired_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let expired_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("expired_token_{}", i),
                     session_id: None,
@@ -57,25 +44,17 @@ mod auth_task_tests {
                     expires_at: format_rfc3339(
                         Timestamp::now() - SignedDuration::from_hours(i as i64),
                     ),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, expired_token).await?;
 
                 // Valid tokens
-                let valid_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let valid_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("valid_token_{}", i),
                     session_id: None,
                     device_info: Some(format!("Valid Device {}", i)),
                     ip_address: Some("192.168.1.1".to_string()),
                     expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(24)),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, valid_token).await?;
             }
@@ -93,11 +72,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -121,11 +96,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -154,42 +125,25 @@ mod auth_task_tests {
             let context = Context::builder(test_app.begin_transaction().await).build();
 
             // Create a user
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = NewUser {
                 email: "no_expired@example.com".to_string(),
                 password: "password123@".to_string(),
                 first_name: Some("No".to_string()),
                 last_name: Some("Expired".to_string()),
-                display_name: None,
-                phone: None,
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
             let created_user = user_repository::create(&context, user_model).await?;
 
             // Create only valid tokens
             for i in 1..=3 {
-                let valid_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let valid_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("valid_only_token_{}", i),
                     session_id: None,
                     device_info: Some(format!("Device {}", i)),
                     ip_address: Some("192.168.1.1".to_string()),
                     expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(24)),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, valid_token).await?;
             }
@@ -214,11 +168,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -266,33 +216,20 @@ mod auth_task_tests {
             let context = Context::builder(test_app.begin_transaction().await).build();
 
             // Create a user
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = NewUser {
                 email: "batch_test@example.com".to_string(),
                 password: "password123@".to_string(),
                 first_name: Some("Batch".to_string()),
                 last_name: Some("Test".to_string()),
-                display_name: None,
-                phone: None,
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
             let created_user = user_repository::create(&context, user_model).await?;
 
             // Create a large number of expired tokens to test batch processing
             for i in 1..=150 {
                 // More than BATCH_SIZE (100) to test batch processing
-                let expired_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let expired_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("batch_expired_token_{:03}", i),
                     session_id: None,
@@ -301,10 +238,6 @@ mod auth_task_tests {
                     expires_at: format_rfc3339(
                         Timestamp::now() - SignedDuration::from_mins(i as i64),
                     ),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, expired_token).await?;
             }
@@ -322,11 +255,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -347,11 +276,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -376,57 +301,36 @@ mod auth_task_tests {
 
             // Create multiple users
             for i in 1..=3 {
-                let user_model = my_axum::model::user::User {
-                    email_verified_at: None,
-                    google_linked_at: None,
-                    disabled_at: None,
-                    storage_quota_bytes: None,
-                    avatar: None,
+                let user_model = NewUser {
                     email: format!("mixed_user_{}@example.com", i),
                     password: "password123@".to_string(),
                     first_name: Some(format!("User{}", i)),
                     last_name: Some("Mixed".to_string()),
-                    display_name: None,
-                    phone: None,
-                    id: Uuid::nil(),
-                    created_at: None,
-                    updated_at: None,
-                    created_user_id: None,
-                    updated_user_id: None,
                     role: "user".to_string(),
-                    password_reset_tokens: toasty::Deferred::default(),
-                    refresh_tokens: toasty::Deferred::default(),
+                    ..Default::default()
                 };
                 let created_user = user_repository::create(&context, user_model).await?;
                 user_ids.push(created_user.id);
 
                 // Expired token
-                let expired_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let expired_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("mixed_expired_token_user_{}", i),
                     session_id: None,
                     device_info: Some("Expired Device".to_string()),
                     ip_address: Some("192.168.1.1".to_string()),
                     expires_at: format_rfc3339(Timestamp::now() - SignedDuration::from_hours(1)),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, expired_token).await?;
 
                 // Valid token
-                let valid_token = my_axum::model::auth::refresh_token::RefreshToken {
+                let valid_token = NewRefreshToken {
                     user_id: created_user.id,
                     token: format!("mixed_valid_token_user_{}", i),
                     session_id: None,
                     device_info: Some("Valid Device".to_string()),
                     ip_address: Some("192.168.1.1".to_string()),
                     expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(24)),
-                    id: Uuid::nil(),
-                    created_at: None,
-
-                    user: toasty::Deferred::default(),
                 };
                 refresh_token_repository::create(&context, valid_token).await?;
             }
@@ -450,11 +354,7 @@ mod auth_task_tests {
                     &context,
                     &RefreshTokenSearchParams {
                         user_id: Some(user_id),
-                        ids: None,
-                        token: None,
-                        is_expired: None,
-                        page: None,
-                        page_size: None,
+                        ..Default::default()
                     },
                 )
                 .await?;
@@ -480,56 +380,35 @@ mod auth_task_tests {
             let context = Context::builder(test_app.begin_transaction().await).build();
 
             // Create a user
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = NewUser {
                 email: "edge_case@example.com".to_string(),
                 password: "password123@".to_string(),
                 first_name: Some("Edge".to_string()),
                 last_name: Some("Case".to_string()),
-                display_name: None,
-                phone: None,
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
             let created_user = user_repository::create(&context, user_model).await?;
 
             // Create token that just expired (1 second ago)
-            let just_expired_token = my_axum::model::auth::refresh_token::RefreshToken {
+            let just_expired_token = NewRefreshToken {
                 user_id: created_user.id,
                 token: "just_expired_token".to_string(),
                 session_id: None,
                 device_info: Some("Just Expired Device".to_string()),
                 ip_address: Some("192.168.1.1".to_string()),
                 expires_at: format_rfc3339(Timestamp::now() - SignedDuration::from_secs(1)),
-                id: Uuid::nil(),
-                created_at: None,
-
-                user: toasty::Deferred::default(),
             };
             refresh_token_repository::create(&context, just_expired_token).await?;
 
             // Create token that just expires in the future (1 second)
-            let just_valid_token = my_axum::model::auth::refresh_token::RefreshToken {
+            let just_valid_token = NewRefreshToken {
                 user_id: created_user.id,
                 token: "just_valid_token".to_string(),
                 session_id: None,
                 device_info: Some("Just Valid Device".to_string()),
                 ip_address: Some("192.168.1.1".to_string()),
                 expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_secs(1)),
-                id: Uuid::nil(),
-                created_at: None,
-
-                user: toasty::Deferred::default(),
             };
             refresh_token_repository::create(&context, just_valid_token).await?;
 
@@ -553,11 +432,7 @@ mod auth_task_tests {
                 &context,
                 &RefreshTokenSearchParams {
                     user_id: Some(*created_user_id.as_ref().unwrap()),
-                    ids: None,
-                    token: None,
-                    is_expired: None,
-                    page: None,
-                    page_size: None,
+                    ..Default::default()
                 },
             )
             .await?;

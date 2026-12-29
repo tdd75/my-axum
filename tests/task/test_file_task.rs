@@ -8,8 +8,7 @@ use my_axum::{
         context::Context,
     },
     dto::file_dto::FileExportDTO,
-    model::upload::Upload,
-    repository::upload_repository,
+    repository::upload_repository::{self, NewUpload},
     task::file_task::{export_files, generate_thumbnail},
     use_case::file::export_file_use_case,
 };
@@ -50,7 +49,7 @@ async fn test_export_files_zips_and_reports_progress() {
             .unwrap();
         let upload = upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: Uuid::from_u128(7),
                 kind: "file".to_string(),
                 object_key: key,
@@ -72,7 +71,7 @@ async fn test_export_files_zips_and_reports_progress() {
     }
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: Uuid::from_u128(7),
             kind: "export".to_string(),
             object_key: "export/00000000-0000-0000-0000-000000000007/task-1.zip".to_string(),
@@ -141,7 +140,7 @@ async fn test_export_files_waits_behind_two_running_exports() {
     for task_id in ["task-1", "task-2"] {
         upload_repository::create(
             &context,
-            Upload {
+            NewUpload {
                 user_id: Uuid::from_u128(7),
                 kind: "export".to_string(),
                 object_key: format!("export/00000000-0000-0000-0000-000000000007/{task_id}.zip"),
@@ -204,7 +203,7 @@ async fn test_export_files_stops_when_cancelled() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: Uuid::from_u128(7),
             kind: "export".to_string(),
             object_key: "export/00000000-0000-0000-0000-000000000007/task-1.zip".to_string(),
@@ -263,7 +262,7 @@ async fn test_generate_thumbnail_stores_small_image() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let upload = upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: Uuid::from_u128(7),
             kind: "file".to_string(),
             object_key: "file/7/photo.png".to_string(),

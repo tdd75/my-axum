@@ -1,3 +1,4 @@
+use crate::repository::user_repository::{NewUser, UserChangeset};
 use crate::util::time::now_rfc3339;
 use axum::http::{HeaderMap, StatusCode};
 use rust_i18n::t;
@@ -6,7 +7,6 @@ use crate::{
     config::setting::Setting,
     constant::ROLE_USER,
     core::{context::Context, dto::error_dto::ErrorDTO},
-    model::user::User,
     repository::user_repository,
     service::{
         auth::{cookie_service, google_service, session_service},
@@ -85,12 +85,15 @@ pub async fn sign_in(
             }
             // Google has proven ownership; keep any avatar the user picked.
             let set_avatar = user.avatar.is_none() && profile.picture.is_some();
-            if set_avatar {
-                user.avatar = profile.picture;
-            }
             if set_avatar || user.google_linked_at.is_none() {
-                user.google_linked_at = user.google_linked_at.or(now);
-                user = user_repository::update(context, user)
+                let mut changes = UserChangeset::default();
+                if set_avatar {
+                    changes = changes.avatar(profile.picture);
+                }
+                if user.google_linked_at.is_none() {
+                    changes = changes.google_linked_at(now);
+                }
+                user = user_repository::update(context, user.id, changes)
                     .await
                     .map_err(ErrorDTO::map_internal_error)?;
             }
@@ -98,7 +101,7 @@ pub async fn sign_in(
         }
         None => user_repository::create(
             context,
-            User {
+            NewUser {
                 email,
                 first_name: profile.given_name,
                 last_name: profile.family_name,

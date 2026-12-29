@@ -2,8 +2,8 @@ use my_axum::{
     constant::{ROLE_ADMIN, ROLE_USER},
     core::{context::Context, runbook},
     model::user::User,
+    repository::user_repository::NewUser,
 };
-use uuid::Uuid;
 
 use crate::setup::app::TestApp;
 
@@ -53,11 +53,10 @@ async fn create_admin_preserves_existing_admin() {
 
     my_axum::repository::user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "owner@example.com".to_string(),
             password: "existing_hash".to_string(),
             first_name: Some("Existing".to_string()),
-            id: Uuid::nil(),
             role: ROLE_ADMIN.to_string(),
             ..Default::default()
         },
@@ -89,7 +88,7 @@ async fn create_admin_promotes_existing_verified_user() {
 
     my_axum::repository::user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "verified@example.com".to_string(),
             password: "existing_hash".to_string(),
             email_verified_at: Some("2026-01-01T00:00:00Z".to_string()),
@@ -125,10 +124,9 @@ async fn create_admin_replaces_unverified_non_admin_user() {
 
     my_axum::repository::user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "squatted@example.com".to_string(),
             password: "stranger_password_hash".to_string(),
-            email_verified_at: None,
             role: ROLE_USER.to_string(),
             ..Default::default()
         },

@@ -1,4 +1,7 @@
-use my_axum::{core::context::Context, model::upload::Upload, repository::upload_repository};
+use my_axum::{
+    core::context::Context,
+    repository::upload_repository::{self, NewUpload},
+};
 use reqwest::{Client, StatusCode};
 use serde_json::Value;
 
@@ -19,7 +22,7 @@ async fn test_admin_stats() {
     let admin_id = context.user.as_ref().unwrap().id;
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: admin_id,
             kind: "file".to_string(),
             object_key: "file/stats.txt".to_string(),

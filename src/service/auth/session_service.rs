@@ -7,9 +7,13 @@ use uuid::Uuid;
 use crate::{
     config::setting::Setting,
     core::{context::Context, dto::error_dto::ErrorDTO},
-    model::{auth::refresh_token::RefreshToken, auth::user_session::UserSession, user::User},
+    model::{auth::refresh_token::RefreshToken, user::User},
     repository::{
-        auth::{password_reset_repository, refresh_token_repository, user_session_repository},
+        auth::{
+            password_reset_repository,
+            refresh_token_repository::{self, NewRefreshToken},
+            user_session_repository::{self, NewUserSession},
+        },
         user_repository,
     },
     service::auth::{
@@ -132,10 +136,10 @@ pub async fn end_sessions(context: &Context, session_ids: &[Uuid]) -> Result<(),
         .map_err(ErrorDTO::map_internal_error)
 }
 
-fn seen_session(user_id: Uuid, headers: &HeaderMap) -> UserSession {
+fn seen_session(user_id: Uuid, headers: &HeaderMap) -> NewUserSession {
     let setting = Setting::new();
     let (city, country) = get_client_location(headers);
-    UserSession {
+    NewUserSession {
         user_id,
         device_info: get_device_info(headers),
         ip_address: get_client_ip(headers),
@@ -144,7 +148,6 @@ fn seen_session(user_id: Uuid, headers: &HeaderMap) -> UserSession {
         expires_at: format_rfc3339(
             Timestamp::now() + SignedDuration::from_secs(setting.jwt_refresh_token_expires),
         ),
-        ..Default::default()
     }
 }
 
@@ -170,16 +173,13 @@ async fn store_refresh_token(
     let expires_at =
         Timestamp::now() + SignedDuration::from_secs(setting.jwt_refresh_token_expires);
 
-    let refresh_token_record = RefreshToken {
-        id: Uuid::nil(),
+    let refresh_token_record = NewRefreshToken {
         user_id,
         token: token.to_string(),
         session_id,
         device_info,
         ip_address,
         expires_at: format_rfc3339(expires_at),
-        created_at: None,
-        user: toasty::Deferred::default(),
     };
 
     refresh_token_repository::create(context, refresh_token_record)

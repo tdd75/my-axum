@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use crate::util::time::{format_rfc3339, now_rfc3339};
 use regex::Regex;
 use rust_i18n::t;
@@ -15,7 +16,6 @@ use crate::{
         template::engine::{EmailMessage, greeting, render_email},
     },
     dto::user_dto::{UserDTO, UserSecurityDTO, UserStorageDTO, UserWithRelations},
-    model::auth::email_verify_code::EmailVerifyCode,
     model::user::User,
     repository::{
         auth::email_verify_code_repository,
@@ -328,12 +328,9 @@ async fn replace_verify_code(context: &Context, user_id: Uuid) -> Result<String,
         jiff::Timestamp::now() + jiff::SignedDuration::from_hours(EMAIL_VERIFY_EXPIRES_HOURS);
     email_verify_code_repository::create(
         context,
-        EmailVerifyCode {
-            user_id,
-            code: code.clone(),
-            expires_at: format_rfc3339(expires_at),
-            ..Default::default()
-        },
+        user_id,
+        code.clone(),
+        format_rfc3339(expires_at),
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;
@@ -341,9 +338,9 @@ async fn replace_verify_code(context: &Context, user_id: Uuid) -> Result<String,
 }
 
 /// Marks the email confirmed, drops the pending code and sends the welcome email.
-pub async fn confirm_email(context: &Context, mut user: User) -> Result<User, ErrorDTO> {
-    user.email_verified_at = Some(now_rfc3339());
-    let user = user_repository::update(context, user)
+pub async fn confirm_email(context: &Context, user: User) -> Result<User, ErrorDTO> {
+    let changes = UserChangeset::default().email_verified_at(Some(now_rfc3339()));
+    let user = user_repository::update(context, user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     email_verify_code_repository::delete_by_user_id(context, user.id)

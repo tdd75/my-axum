@@ -13,7 +13,7 @@ use crate::{
     core::{context::Context, dto::error_dto::ErrorDTO},
     dto::file_dto::FileDTO,
     model::{upload::Upload, user::User},
-    repository::upload_repository,
+    repository::upload_repository::{self, UploadChangeset},
     service::system_config_service,
     util::storage::Storage,
 };
@@ -110,9 +110,13 @@ pub async fn attach(
         upload.name.as_deref(),
     )?;
 
-    upload_repository::update_status(context, upload, UPLOAD_STATUS_ATTACHED)
-        .await
-        .map_err(ErrorDTO::map_internal_error)
+    upload_repository::update(
+        context,
+        upload.id,
+        UploadChangeset::default().status(UPLOAD_STATUS_ATTACHED.to_string()),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)
 }
 
 /// Finds an attached upload of the given kind owned by the current user.

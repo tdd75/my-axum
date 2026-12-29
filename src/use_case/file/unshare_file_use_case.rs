@@ -7,14 +7,18 @@ use crate::{
         context::Context,
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
-    repository::upload_repository,
+    repository::upload_repository::{self, UploadChangeset},
     service::upload_service,
 };
 
 pub async fn execute(context: &Context, id: Uuid) -> Result<ResponseDTO<()>, ErrorDTO> {
     let upload = upload_service::find_attached(context, id, UploadKind::File).await?;
-    upload_repository::update_share_token(context, upload, None)
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    upload_repository::update(
+        context,
+        upload.id,
+        UploadChangeset::default().share_token(None),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(StatusCode::NO_CONTENT, ()))
 }

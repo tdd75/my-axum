@@ -56,8 +56,7 @@ async fn test_drive_callback_rejects_a_forged_state() {
 
 mod connected {
     use my_axum::{
-        core::context::Context, model::drive_account::DriveAccount,
-        repository::drive_account_repository, service::drive_service,
+        core::context::Context, repository::drive_account_repository, service::drive_service,
     };
     use reqwest::{Client, StatusCode, redirect::Policy};
     use serde_json::{Value, json};
@@ -202,12 +201,9 @@ mod connected {
         let context = Context::builder(test_app.begin_transaction().await).build();
         drive_account_repository::create(
             &context,
-            DriveAccount {
-                user_id,
-                email: DRIVE_EMAIL.to_string(),
-                refresh_token: drive_service::seal_token(REVOKED).unwrap(),
-                ..Default::default()
-            },
+            user_id,
+            DRIVE_EMAIL.to_string(),
+            drive_service::seal_token(REVOKED).unwrap(),
         )
         .await
         .unwrap();

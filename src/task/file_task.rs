@@ -28,7 +28,10 @@ use crate::{
         db::instrumented::InstrumentedDb,
     },
     model::{folder::Folder, upload::Upload},
-    repository::{folder_repository, upload_repository},
+    repository::{
+        folder_repository,
+        upload_repository::{self, NewUpload, UploadChangeset},
+    },
     service::{
         folder_service, system_config_service,
         upload_service::{self, export_object_key},
@@ -272,7 +275,7 @@ async fn build_export(
     upload_repository::delete_by_object_keys(&context, std::slice::from_ref(&object_key)).await?;
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id,
             kind: UPLOAD_KIND_EXPORT.to_string(),
             object_key: object_key.clone(),
@@ -485,13 +488,14 @@ pub async fn generate_thumbnail(db: Db, storage: &Storage, upload_id: Uuid) -> e
 
     let txn = InstrumentedDb::from(db).begin_transaction().await?;
     let context = Context::builder(txn).build();
-    let mut upload = upload;
+    let mut changes = UploadChangeset::default();
     if let Some(key) = thumbnail_key {
-        upload = upload_repository::update_thumbnail(&context, upload, &key).await?;
+        changes = changes.thumbnail_key(Some(key));
     }
     if let Some(key) = storyboard_key {
-        upload_repository::update_storyboard(&context, upload, &key).await?;
+        changes = changes.storyboard_key(Some(key));
     }
+    upload_repository::update(&context, upload.id, changes).await?;
     context.commit().await?;
     Ok(())
 }

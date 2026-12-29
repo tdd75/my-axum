@@ -4,7 +4,6 @@ use rust_i18n::t;
 use crate::{
     config::setting::Setting,
     core::{context::Context, dto::error_dto::ErrorDTO},
-    model::drive_account::DriveAccount,
     repository::drive_account_repository,
     service::drive_service,
     util::google::{
@@ -64,17 +63,9 @@ pub async fn execute(
                 .map_err(ErrorDTO::map_internal_error)?;
         }
         None => {
-            drive_account_repository::create(
-                context,
-                DriveAccount {
-                    user_id,
-                    email,
-                    refresh_token: sealed,
-                    ..Default::default()
-                },
-            )
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+            drive_account_repository::create(context, user_id, email, sealed)
+                .await
+                .map_err(ErrorDTO::map_internal_error)?;
         }
     }
     Ok(())

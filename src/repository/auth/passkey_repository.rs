@@ -6,16 +6,24 @@ use uuid::Uuid;
 use crate::core::context::Context;
 use crate::model::auth::passkey::Passkey;
 
-pub async fn create(context: &Context, passkey: Passkey) -> Result<Passkey> {
+pub struct NewPasskey {
+    pub user_id: Uuid,
+    pub user_handle: Uuid,
+    pub credential_id: String,
+    pub name: String,
+    pub credential: String,
+}
+
+pub async fn create(context: &Context, new: NewPasskey) -> Result<Passkey> {
     let mut txn = context.txn();
     Ok(Passkey::create()
-        .user_id(passkey.user_id)
-        .user_handle(passkey.user_handle)
-        .credential_id(passkey.credential_id)
-        .name(passkey.name)
-        .credential(passkey.credential)
+        .user_id(new.user_id)
+        .user_handle(new.user_handle)
+        .credential_id(new.credential_id)
+        .name(new.name)
+        .credential(new.credential)
         .created_at(now_rfc3339())
-        .last_used_at(passkey.last_used_at)
+        .last_used_at(None)
         .exec(&mut txn)
         .await?)
 }

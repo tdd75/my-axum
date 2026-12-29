@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::StatusCode;
 use rust_i18n::t;
 use uuid::Uuid;
@@ -29,7 +30,7 @@ pub async fn execute(
             )
         })?;
 
-    let mut user_active = existing_user;
+    let mut changes = UserChangeset::default();
 
     // Only update fields that were provided
     for field in fields {
@@ -39,24 +40,26 @@ pub async fn execute(
                     let email = user_service::normalize_email(email);
                     // Validate email uniqueness before updating
                     user_service::validate_unique_email(context, &email, Some(id)).await?;
-                    if email != user_active.email {
-                        user_active.email_verified_at = None;
+                    if email != existing_user.email {
+                        changes = changes.email_verified_at(None);
                     }
-                    user_active.email = email;
+                    changes = changes.email(email);
                 }
             }
-            "first_name" => user_active.first_name = dto.first_name.clone(),
-            "last_name" => user_active.last_name = dto.last_name.clone(),
+            "first_name" => changes = changes.first_name(dto.first_name.clone()),
+            "last_name" => changes = changes.last_name(dto.last_name.clone()),
             "phone" => {
-                user_active.phone =
-                    user_service::normalize_phone(dto.phone.as_deref(), &context.locale)?
+                changes = changes.phone(user_service::normalize_phone(
+                    dto.phone.as_deref(),
+                    &context.locale,
+                )?)
             }
             _ => {}
         }
     }
 
     // Update the user
-    let user_model = user_repository::update(context, user_active)
+    let user_model = user_repository::update(context, id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

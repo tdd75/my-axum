@@ -6,18 +6,27 @@ use uuid::Uuid;
 use crate::core::context::Context;
 use crate::model::auth::user_session::UserSession;
 
-pub async fn create(context: &Context, session: UserSession) -> Result<UserSession> {
+pub struct NewUserSession {
+    pub user_id: Uuid,
+    pub device_info: Option<String>,
+    pub ip_address: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub expires_at: String,
+}
+
+pub async fn create(context: &Context, new: NewUserSession) -> Result<UserSession> {
     let mut txn = context.txn();
     let now = now_rfc3339();
     Ok(UserSession::create()
-        .user_id(session.user_id)
-        .device_info(session.device_info)
-        .ip_address(session.ip_address)
-        .city(session.city)
-        .country(session.country)
+        .user_id(new.user_id)
+        .device_info(new.device_info)
+        .ip_address(new.ip_address)
+        .city(new.city)
+        .country(new.country)
         .created_at(now.clone())
         .last_active_at(now)
-        .expires_at(session.expires_at)
+        .expires_at(new.expires_at)
         .exec(&mut txn)
         .await?)
 }
@@ -44,25 +53,27 @@ pub async fn find_active_by_user(context: &Context, user_id: Uuid) -> Result<Vec
 }
 
 /// Records where and when the device was last seen, and how long the session now lasts.
-pub async fn touch(context: &Context, mut session: UserSession, seen: UserSession) -> Result<()> {
+pub async fn touch(
+    context: &Context,
+    mut session: UserSession,
+    seen: NewUserSession,
+) -> Result<()> {
     let mut txn = context.txn();
-    let device_info = seen.device_info.or(session.device_info.clone());
-    let ip_address = seen.ip_address.or(session.ip_address.clone());
-    // A request without location keeps the last one known.
-    let (city, country) = match seen.country {
-        Some(country) => (seen.city, Some(country)),
-        None => (session.city.clone(), session.country.clone()),
-    };
-    session
+    let mut query = session
         .update()
-        .device_info(device_info)
-        .ip_address(ip_address)
-        .city(city)
-        .country(country)
         .last_active_at(now_rfc3339())
-        .expires_at(seen.expires_at)
-        .exec(&mut txn)
-        .await?;
+        .expires_at(seen.expires_at);
+    if seen.device_info.is_some() {
+        query = query.device_info(seen.device_info);
+    }
+    if seen.ip_address.is_some() {
+        query = query.ip_address(seen.ip_address);
+    }
+    // A request without location keeps the last one known.
+    if seen.country.is_some() {
+        query = query.city(seen.city).country(seen.country);
+    }
+    query.exec(&mut txn).await?;
     Ok(())
 }
 

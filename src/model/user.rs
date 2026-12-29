@@ -48,26 +48,40 @@ pub struct User {
 impl User {
     /// The stored display name, else the full name, else the email's local part.
     pub fn resolved_display_name(&self) -> String {
-        let set = |value: &Option<String>| {
-            value
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(str::to_string)
-        };
-        if let Some(name) = set(&self.display_name) {
-            return name;
-        }
-        let full = [set(&self.first_name), set(&self.last_name)]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if !full.is_empty() {
-            return full;
-        }
-        self.email.split('@').next().unwrap_or_default().to_string()
+        resolve_display_name(
+            &self.display_name,
+            &self.first_name,
+            &self.last_name,
+            &self.email,
+        )
     }
+}
+
+pub(crate) fn resolve_display_name(
+    display: &Option<String>,
+    first: &Option<String>,
+    last: &Option<String>,
+    email: &str,
+) -> String {
+    let set = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    if let Some(name) = set(display) {
+        return name;
+    }
+    let full = [set(first), set(last)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !full.is_empty() {
+        return full;
+    }
+    email.split('@').next().unwrap_or_default().to_string()
 }
 
 pub fn test_default() -> User {

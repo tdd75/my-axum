@@ -258,7 +258,7 @@ mod change_password_tests {
             my_axum::core::context::Context::builder(test_app.begin_transaction().await).build();
         let user = my_axum::repository::user_repository::create(
             &context,
-            my_axum::model::user::User {
+            my_axum::repository::user_repository::NewUser {
                 email: "nopass@example.com".to_string(),
                 email_verified_at: Some("2026-01-01T00:00:00Z".to_string()),
                 ..Default::default()
@@ -1084,18 +1084,14 @@ mod reset_password_tests {
         otp: &str,
     ) -> password_reset_token::PasswordResetToken {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
-        let reset_token = my_axum::model::auth::password_reset_token::PasswordResetToken {
+        password_reset_repository::create(
+            context,
             user_id,
-            token: otp.to_string(),
-            retry_count: 0,
-            expires_at: format_rfc3339(expires_at),
-            id: Uuid::nil(),
-            created_at: None,
-            user: toasty::Deferred::default(),
-        };
-        password_reset_repository::create(context, reset_token)
-            .await
-            .unwrap()
+            otp.to_string(),
+            format_rfc3339(expires_at),
+        )
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -1294,17 +1290,16 @@ mod reset_password_tests {
                 .unwrap()
                 .data;
 
-            // Create OTP token
+            // Create expired OTP token
             let otp = "123456";
-            let token = create_reset_token(&context, user.id, otp).await;
-
-            // Manually update token to be expired
-            let mut active_token = token;
-            active_token.expires_at =
-                format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1));
-            my_axum::repository::auth::password_reset_repository::update(&context, active_token)
-                .await
-                .unwrap();
+            password_reset_repository::create(
+                &context,
+                user.id,
+                otp.to_string(),
+                format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+            )
+            .await
+            .unwrap();
 
             let _: () = context.commit().await?;
 
@@ -1601,7 +1596,6 @@ mod session_security_tests {
     use crate::setup::app::TestApp;
     use my_axum::{
         core::context::Context,
-        model::auth::password_reset_token::PasswordResetToken,
         repository::{auth::password_reset_repository, user_repository},
     };
 
@@ -1682,12 +1676,9 @@ mod session_security_tests {
                 .unwrap();
             password_reset_repository::create(
                 &context,
-                PasswordResetToken {
-                    user_id: user.id,
-                    token: "123456".to_string(),
-                    expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
-                    ..Default::default()
-                },
+                user.id,
+                "123456".to_string(),
+                format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
             )
             .await?;
             let _: () = context.commit().await?;

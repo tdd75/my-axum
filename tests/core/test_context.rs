@@ -1,5 +1,5 @@
 use my_axum::core::context::Context;
-use my_axum::{model::user::User, repository::user_repository};
+use my_axum::repository::user_repository::{self, NewUser};
 
 use crate::setup::app::TestApp;
 
@@ -31,7 +31,7 @@ async fn test_context_clone_keeps_transaction_handle() {
 
     user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "context-clone@example.com".to_string(),
             password: "password".to_string(),
             ..Default::default()

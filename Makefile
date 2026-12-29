@@ -57,7 +57,7 @@ check:
 # - main.rs, config/bin/: application entry points
 # - core/async/: scheduler and worker infrastructure
 # - messaging/, broadcast/: requires message broker infrastructure
-COV_IGNORE := --ignore-filename-regex='(main\.rs|config/bin/|core/async/|messaging/|broadcast/)'
+COV_IGNORE := --ignore-filename-regex='(main\.rs|config[/\\]bin[/\\]|core[/\\]async[/\\]|messaging[/\\]|broadcast[/\\])'
 
 ifdef COV
 COV_FLAG := --fail-under-lines $(COV)

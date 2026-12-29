@@ -4,7 +4,7 @@ use crate::{
     config::setting::Setting,
     constant::UploadKind,
     core::context::Context,
-    repository::upload_repository,
+    repository::upload_repository::{self, UploadChangeset},
     task::file_task,
     util::{
         media::{storyboard, thumbnail},
@@ -66,9 +66,13 @@ async fn generate_thumbnails(
         }
         match file_task::store_thumbnail(storage, &upload).await {
             Ok(Some(key)) => {
-                upload_repository::update_thumbnail(context, upload, &key)
-                    .await
-                    .map_err(RunbookError::internal_error)?;
+                upload_repository::update(
+                    context,
+                    upload.id,
+                    UploadChangeset::default().thumbnail_key(Some(key)),
+                )
+                .await
+                .map_err(RunbookError::internal_error)?;
                 created += 1;
             }
             Ok(None) => {}
@@ -87,9 +91,13 @@ async fn generate_thumbnails(
         }
         match file_task::store_storyboard(storage, &upload).await {
             Ok(Some(key)) => {
-                upload_repository::update_storyboard(context, upload, &key)
-                    .await
-                    .map_err(RunbookError::internal_error)?;
+                upload_repository::update(
+                    context,
+                    upload.id,
+                    UploadChangeset::default().storyboard_key(Some(key)),
+                )
+                .await
+                .map_err(RunbookError::internal_error)?;
                 storyboards += 1;
             }
             Ok(None) => {}

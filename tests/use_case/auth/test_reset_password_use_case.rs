@@ -20,18 +20,14 @@ mod reset_password_use_case_tests {
         otp: &str,
     ) -> password_reset_token::PasswordResetToken {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
-        let reset_token = my_axum::model::auth::password_reset_token::PasswordResetToken {
+        password_reset_repository::create(
+            context,
             user_id,
-            token: otp.to_string(),
-            retry_count: 0,
-            expires_at: format_rfc3339(expires_at),
-            id: Uuid::nil(),
-            created_at: None,
-            user: toasty::Deferred::default(),
-        };
-        password_reset_repository::create(context, reset_token)
-            .await
-            .unwrap()
+            otp.to_string(),
+            format_rfc3339(expires_at),
+        )
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -201,16 +197,16 @@ mod reset_password_use_case_tests {
             .unwrap()
             .data;
 
-        // Create expired OTP token (manually set expired time)
+        // Create expired OTP token
         let otp = "123456";
-        let token = create_reset_token(&context, created_user.id, otp).await;
-
-        // Manually update token to be expired
-        let mut active_token = token;
-        active_token.expires_at = format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1));
-        my_axum::repository::auth::password_reset_repository::update(&context, active_token)
-            .await
-            .unwrap();
+        password_reset_repository::create(
+            &context,
+            created_user.id,
+            otp.to_string(),
+            format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+        )
+        .await
+        .unwrap();
 
         // Try to reset password with expired OTP
         let dto = ResetPasswordDTO {
@@ -257,11 +253,13 @@ mod reset_password_use_case_tests {
         let token = create_reset_token(&context, created_user.id, otp).await;
 
         // One wrong guess left
-        let mut active_token = token;
-        active_token.retry_count = my_axum::constant::RESET_OTP_MAX_ATTEMPTS - 1;
-        my_axum::repository::auth::password_reset_repository::update(&context, active_token)
-            .await
-            .unwrap();
+        my_axum::repository::auth::password_reset_repository::update_retry_count(
+            &context,
+            token,
+            my_axum::constant::RESET_OTP_MAX_ATTEMPTS - 1,
+        )
+        .await
+        .unwrap();
 
         // Try to reset password
         let dto = ResetPasswordDTO {

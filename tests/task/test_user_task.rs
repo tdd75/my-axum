@@ -163,26 +163,14 @@ mod user_task_tests {
         // Create user with all fields populated using transaction
         let created_user = async {
             let hashed_password = hash_password_string("password123@").await.unwrap();
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = my_axum::repository::user_repository::NewUser {
                 email: "fulldata@example.com".to_string(),
                 password: hashed_password,
                 first_name: Some("Full".to_string()),
                 last_name: Some("Data".to_string()),
-                display_name: None,
                 phone: Some("+9876543210".to_string()),
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
 
             let context = Context::builder(test_app.begin_transaction().await).build();
@@ -243,26 +231,13 @@ mod user_task_tests {
         // Create a user to test database transaction handling
         let user_id = async {
             let hashed_password = hash_password_string("txn_test").await.unwrap();
-            let user_model = my_axum::model::user::User {
-                email_verified_at: None,
-                google_linked_at: None,
-                disabled_at: None,
-                storage_quota_bytes: None,
-                avatar: None,
+            let user_model = my_axum::repository::user_repository::NewUser {
                 email: "transaction_test@example.com".to_string(),
                 password: hashed_password,
                 first_name: Some("Transaction".to_string()),
                 last_name: Some("Test".to_string()),
-                display_name: None,
-                phone: None,
-                id: Uuid::nil(),
-                created_at: None,
-                updated_at: None,
-                created_user_id: None,
-                updated_user_id: None,
                 role: "user".to_string(),
-                password_reset_tokens: toasty::Deferred::default(),
-                refresh_tokens: toasty::Deferred::default(),
+                ..Default::default()
             };
 
             let context = Context::builder(test_app.begin_transaction().await).build();

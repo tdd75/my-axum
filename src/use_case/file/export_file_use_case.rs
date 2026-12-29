@@ -13,8 +13,10 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::file_dto::{FileExportDTO, FileExportTaskDTO},
-    model::upload::Upload,
-    repository::{folder_repository, upload_repository},
+    repository::{
+        folder_repository,
+        upload_repository::{self, NewUpload},
+    },
     service::{folder_service, system_config_service, upload_service},
 };
 
@@ -95,7 +97,7 @@ pub async fn execute(
         .unwrap_or_else(|| format!("files-{}.zip", Timestamp::now().strftime("%Y%m%dT%H%M%SZ")));
     upload_repository::create(
         context,
-        Upload {
+        NewUpload {
             user_id,
             kind: UPLOAD_KIND_EXPORT.to_string(),
             object_key: upload_service::export_object_key(user_id, &task_id),

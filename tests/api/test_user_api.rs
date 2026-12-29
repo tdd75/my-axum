@@ -785,7 +785,6 @@ mod profile_avatar_tests {
 mod admin_management_tests {
     use my_axum::{
         core::context::Context,
-        model::upload::Upload,
         repository::{upload_repository, user_repository},
     };
     use reqwest::{Client, StatusCode};
@@ -1107,7 +1106,7 @@ mod admin_management_tests {
         let context = Context::builder(test_app.begin_transaction().await).build();
         upload_repository::create(
             &context,
-            Upload {
+            my_axum::repository::upload_repository::NewUpload {
                 user_id,
                 kind: "file".to_string(),
                 object_key: "file/gone.txt".to_string(),
@@ -1172,7 +1171,7 @@ mod admin_management_tests {
         ] {
             upload_repository::create(
                 &context,
-                Upload {
+                my_axum::repository::upload_repository::NewUpload {
                     user_id,
                     kind: "file".to_string(),
                     object_key: key.to_string(),

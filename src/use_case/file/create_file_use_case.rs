@@ -13,7 +13,7 @@ use crate::{
     },
     dto::file_dto::{FileConflictPolicy, FileCreateDTO, FileDTO},
     model::upload::Upload,
-    repository::upload_repository,
+    repository::upload_repository::{self, UploadChangeset},
     service::{folder_service, upload_service},
     util::media::{storyboard, thumbnail},
 };
@@ -25,9 +25,13 @@ pub async fn execute(
     folder_service::ensure_target(context, dto.folder_id).await?;
     let upload = upload_service::attach(context, dto.upload_id, UploadKind::File).await?;
     let upload = match dto.folder_id {
-        Some(folder_id) => upload_repository::update_folder(context, upload, Some(folder_id))
-            .await
-            .map_err(ErrorDTO::map_internal_error)?,
+        Some(folder_id) => upload_repository::update(
+            context,
+            upload.id,
+            UploadChangeset::default().folder_id(Some(folder_id)),
+        )
+        .await
+        .map_err(ErrorDTO::map_internal_error)?,
         None => upload,
     };
     let upload = match dto.on_conflict {
@@ -82,9 +86,13 @@ async fn resolve_conflict(
             if unique == name {
                 return Ok(upload);
             }
-            upload_repository::update_name(context, upload, unique)
-                .await
-                .map_err(ErrorDTO::map_internal_error)
+            upload_repository::update(
+                context,
+                upload.id,
+                UploadChangeset::default().name(Some(unique)),
+            )
+            .await
+            .map_err(ErrorDTO::map_internal_error)
         }
     }
 }

@@ -2,14 +2,25 @@ use crate::util::time::now_rfc3339;
 use color_eyre::Result;
 use uuid::Uuid;
 
-use crate::core::{context::Context, db::pagination::calculate_offset};
+use crate::core::{context::Context, db::filter::FieldFilter, db::pagination::calculate_offset};
 use crate::model::auth::refresh_token::RefreshToken;
 use toasty::stmt::{List, Query};
+
+#[derive(Debug, Clone, Default)]
+pub struct NewRefreshToken {
+    pub user_id: Uuid,
+    pub token: String,
+    pub session_id: Option<Uuid>,
+    pub device_info: Option<String>,
+    pub ip_address: Option<String>,
+    pub expires_at: String,
+}
 
 #[derive(Default)]
 pub struct RefreshTokenSearchParams<'a> {
     pub ids: Option<&'a [Uuid]>,
     pub user_id: Option<Uuid>,
+    pub session_id: FieldFilter<Uuid>,
     pub token: Option<&'a str>,
     pub is_expired: Option<bool>,
     pub page: Option<u64>,
@@ -33,6 +44,9 @@ pub async fn search(
     if let Some(user_id) = params.user_id {
         query = query.filter(RefreshToken::fields().user_id().eq(user_id));
     }
+    query = params
+        .session_id
+        .apply_eq(query, RefreshToken::fields().session_id());
     if let Some(token) = params.token {
         let pattern = format!("%{token}%");
         query = query.filter(RefreshToken::fields().token().like(pattern));
@@ -87,21 +101,18 @@ pub async fn find_by_user_and_token(
         .await?)
 }
 
-pub async fn create(context: &Context, refresh_token: RefreshToken) -> Result<RefreshToken> {
+pub async fn create(context: &Context, new: NewRefreshToken) -> Result<RefreshToken> {
     let mut txn = context.txn();
-
-    let token = RefreshToken::create()
-        .user_id(refresh_token.user_id)
-        .token(refresh_token.token)
-        .session_id(refresh_token.session_id)
-        .device_info(refresh_token.device_info)
-        .ip_address(refresh_token.ip_address)
-        .expires_at(refresh_token.expires_at)
+    Ok(RefreshToken::create()
+        .user_id(new.user_id)
+        .token(new.token)
+        .session_id(new.session_id)
+        .device_info(new.device_info)
+        .ip_address(new.ip_address)
+        .expires_at(new.expires_at)
         .created_at(Some(now_rfc3339()))
         .exec(&mut txn)
-        .await?;
-
-    Ok(token)
+        .await?)
 }
 
 /// Moves the expiry earlier, never later.

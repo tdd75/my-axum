@@ -3,9 +3,9 @@ use my_axum::{
     constant::ROLE_ADMIN,
     core::{context::Context, runbook},
     model::{auth::refresh_token::RefreshToken, user::User},
+    repository::{auth::refresh_token_repository::NewRefreshToken, user_repository::NewUser},
     util::{auth::password::verify_password, time::format_rfc3339},
 };
-use uuid::Uuid;
 
 use crate::setup::app::TestApp;
 
@@ -16,10 +16,8 @@ async fn change_password_updates_hash_verifies_email_and_revokes_sessions() {
 
     let user = my_axum::repository::user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "admin@example.com".to_string(),
-            password: String::new(),
-            email_verified_at: None,
             role: ROLE_ADMIN.to_string(),
             ..Default::default()
         },
@@ -28,16 +26,11 @@ async fn change_password_updates_hash_verifies_email_and_revokes_sessions() {
     .unwrap();
     my_axum::repository::auth::refresh_token_repository::create(
         &context,
-        RefreshToken {
-            id: Uuid::nil(),
+        NewRefreshToken {
             user_id: user.id,
             token: "active_token".to_string(),
-            session_id: None,
             expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
-            created_at: None,
-            user: toasty::Deferred::default(),
-            device_info: None,
-            ip_address: None,
+            ..Default::default()
         },
     )
     .await

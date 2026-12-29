@@ -1,17 +1,24 @@
 use crate::util::time::now_rfc3339;
 use color_eyre::Result;
 use toasty::stmt::{List, Query};
+use uuid::Uuid;
 
 use crate::core::context::Context;
 use crate::model::auth::passkey_challenge::PasskeyChallenge;
 
-pub async fn create(context: &Context, challenge: PasskeyChallenge) -> Result<PasskeyChallenge> {
+pub async fn create(
+    context: &Context,
+    token: String,
+    user_id: Option<Uuid>,
+    state: String,
+    expires_at: String,
+) -> Result<PasskeyChallenge> {
     let mut txn = context.txn();
     Ok(PasskeyChallenge::create()
-        .token(challenge.token)
-        .user_id(challenge.user_id)
-        .state(challenge.state)
-        .expires_at(challenge.expires_at)
+        .token(token)
+        .user_id(user_id)
+        .state(state)
+        .expires_at(expires_at)
         .exec(&mut txn)
         .await?)
 }

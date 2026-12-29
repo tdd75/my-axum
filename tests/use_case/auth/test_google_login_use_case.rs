@@ -1,8 +1,10 @@
 use axum::http::HeaderMap;
 use my_axum::{
     core::context::Context,
-    model::user::User,
-    repository::{auth::refresh_token_repository, user_repository},
+    repository::{
+        auth::refresh_token_repository,
+        user_repository::{self, NewUser},
+    },
     service::auth::session_service,
     use_case::auth::google_login_use_case,
     util::{
@@ -58,7 +60,7 @@ async fn test_google_sign_in_replaces_unverified_account() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let squatter = user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "victim@example.com".to_string(),
             password: hash_password_string("squatter123@").await.unwrap(),
             phone: Some("+11234567890".to_string()),
@@ -116,13 +118,10 @@ async fn test_google_sign_in_keeps_existing_avatar() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let existing = user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "pic@example.com".to_string(),
             role: "user".to_string(),
             email_verified_at: Some("2026-01-01T00:00:00Z".to_string()),
-            google_linked_at: None,
-            disabled_at: None,
-            storage_quota_bytes: None,
             avatar: Some("https://cdn.example.com/mine.png".to_string()),
             ..Default::default()
         },
@@ -167,7 +166,7 @@ async fn test_google_sign_in_claims_seeded_account_without_password() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let seeded = user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "owner@example.com".to_string(),
             password: String::new(),
             role: "admin".to_string(),

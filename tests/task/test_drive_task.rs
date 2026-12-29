@@ -16,8 +16,12 @@ use my_axum::{
         context::Context,
     },
     dto::drive_dto::DriveDirection,
-    model::{drive_account::DriveAccount, folder::Folder, upload::Upload, user::User},
-    repository::{drive_account_repository, folder_repository, upload_repository, user_repository},
+    model::{upload::Upload, user::User},
+    repository::{
+        drive_account_repository, folder_repository,
+        upload_repository::{self, NewUpload},
+        user_repository,
+    },
     service::drive_service::{self, Credentials},
     task::drive_task::{DriveTransfer, transfer_drive},
     util::google::drive::DriveEndpoints,
@@ -313,32 +317,22 @@ async fn test_transfer_drive_copies_folders_both_ways() {
         .unwrap();
     drive_account_repository::create(
         &context,
-        DriveAccount {
-            user_id: user.id,
-            email: "user@gmail.com".to_string(),
-            refresh_token: drive_service::seal_token("refresh").unwrap(),
-            ..Default::default()
-        },
+        user.id,
+        "user@gmail.com".to_string(),
+        drive_service::seal_token("refresh").unwrap(),
     )
     .await
     .unwrap();
-    let photos = folder_repository::create(
-        &context,
-        Folder {
-            user_id: user.id,
-            name: "Photos".to_string(),
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
+    let photos = folder_repository::create(&context, user.id, None, "Photos")
+        .await
+        .unwrap();
     storage
         .write("file/p.txt", b"from app".to_vec(), "text/plain")
         .await
         .unwrap();
     upload_repository::create(
         &context,
-        Upload {
+        NewUpload {
             user_id: user.id,
             kind: "file".to_string(),
             object_key: "file/p.txt".to_string(),

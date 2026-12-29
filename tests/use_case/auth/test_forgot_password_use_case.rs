@@ -50,18 +50,14 @@ mod forgot_password_use_case_tests {
         otp: &str,
     ) -> password_reset_token::PasswordResetToken {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
-        let reset_token = my_axum::model::auth::password_reset_token::PasswordResetToken {
+        password_reset_repository::create(
+            context,
             user_id,
-            token: otp.to_string(),
-            retry_count: 0,
-            expires_at: format_rfc3339(expires_at),
-            id: Uuid::nil(),
-            created_at: None,
-            user: toasty::Deferred::default(),
-        };
-        password_reset_repository::create(context, reset_token)
-            .await
-            .unwrap()
+            otp.to_string(),
+            format_rfc3339(expires_at),
+        )
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -181,18 +177,14 @@ mod forgot_password_use_case_tests {
 
         // Create an old token manually
         let old_otp = "111111";
-        let old_token = my_axum::model::auth::password_reset_token::PasswordResetToken {
-            user_id: created_user.id,
-            token: old_otp.to_string(),
-            retry_count: 0,
-            expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
-            id: Uuid::nil(),
-            created_at: None,
-            user: toasty::Deferred::default(),
-        };
-        password_reset_repository::create(&context, old_token)
-            .await
-            .unwrap();
+        password_reset_repository::create(
+            &context,
+            created_user.id,
+            old_otp.to_string(),
+            format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
+        )
+        .await
+        .unwrap();
 
         // Request password reset (should delete old token)
         let dto = ForgotPasswordDTO {
@@ -318,7 +310,7 @@ mod forgot_password_use_case_tests {
             .build();
         let seeded = my_axum::repository::user_repository::create(
             &context,
-            my_axum::model::user::User {
+            my_axum::repository::user_repository::NewUser {
                 email: "owner@example.com".to_string(),
                 role: "admin".to_string(),
                 ..Default::default()

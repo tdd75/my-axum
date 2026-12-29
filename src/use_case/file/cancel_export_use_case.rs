@@ -8,7 +8,7 @@ use crate::{
         context::Context,
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
-    repository::upload_repository,
+    repository::upload_repository::{self, UploadChangeset},
     service::upload_service::{self, export_object_key},
 };
 
@@ -30,9 +30,13 @@ pub async fn execute(
                 )
             })?;
     if upload.status == UPLOAD_STATUS_EXPORTING {
-        upload_repository::update_status(context, upload, UPLOAD_STATUS_CANCELLED)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+        upload_repository::update(
+            context,
+            upload.id,
+            UploadChangeset::default().status(UPLOAD_STATUS_CANCELLED.to_string()),
+        )
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
     } else if upload.status == UPLOAD_STATUS_PENDING {
         // On a storage failure the row stays, so the pending-upload cleanup retries later.
         let storage = upload_service::storage(context)?;

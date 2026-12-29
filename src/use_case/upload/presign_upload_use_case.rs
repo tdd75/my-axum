@@ -11,8 +11,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::upload_dto::{PresignUploadDTO, PresignedUploadDTO},
-    model::upload::Upload,
-    repository::upload_repository,
+    repository::upload_repository::{self, NewUpload},
     service::{upload_service, user_service},
 };
 
@@ -60,7 +59,7 @@ pub async fn execute(
 
     let upload = upload_repository::create(
         context,
-        Upload {
+        NewUpload {
             user_id: user.id,
             kind: dto.kind.as_ref().to_string(),
             object_key,

@@ -16,12 +16,17 @@ pub async fn find_by_user(context: &Context, user_id: Uuid) -> Result<Option<Dri
     )
 }
 
-pub async fn create(context: &Context, account: DriveAccount) -> Result<DriveAccount> {
+pub async fn create(
+    context: &Context,
+    user_id: Uuid,
+    email: String,
+    refresh_token: String,
+) -> Result<DriveAccount> {
     let mut txn = context.txn();
     Ok(DriveAccount::create()
-        .user_id(account.user_id)
-        .email(account.email)
-        .refresh_token(account.refresh_token)
+        .user_id(user_id)
+        .email(email)
+        .refresh_token(refresh_token)
         .created_at(now_rfc3339())
         .exec(&mut txn)
         .await?)

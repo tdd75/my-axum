@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use async_trait::async_trait;
 
 use crate::{
@@ -121,19 +122,20 @@ async fn change_password(
     email: &str,
     new_password: &str,
 ) -> Result<RunbookExecutionResult, RunbookError> {
-    let mut user = user_service::find_by_email(context, email)
+    let user = user_service::find_by_email(context, email)
         .await
         .map_err(|e| RunbookError::internal_error(e.message))?
         .ok_or_else(|| RunbookError::not_found(format!("User not found for email: {email}")))?;
 
-    user.password = password::hash_password_string(new_password)
+    let hash = password::hash_password_string(new_password)
         .await
         .map_err(RunbookError::internal_error)?;
+    let mut changes = UserChangeset::default().password(hash);
     if user.email_verified_at.is_none() {
-        user.email_verified_at = Some(now_rfc3339());
+        changes = changes.email_verified_at(Some(now_rfc3339()));
     }
     let user_id = user.id;
-    user_repository::update(context, user)
+    user_repository::update(context, user.id, changes)
         .await
         .map_err(RunbookError::internal_error)?;
     session_service::revoke_sessions(context, user_id)

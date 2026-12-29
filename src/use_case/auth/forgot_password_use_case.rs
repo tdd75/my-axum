@@ -1,4 +1,3 @@
-use crate::model::auth::password_reset_token::PasswordResetToken;
 use crate::util::time::format_rfc3339;
 use crate::{
     config::setting::MessageType,
@@ -17,7 +16,6 @@ use axum::http::{HeaderMap, StatusCode};
 use jiff::SignedDuration;
 use rand::RngExt;
 use rust_i18n::t;
-use uuid::Uuid;
 
 pub async fn execute(
     context: &Context,
@@ -60,16 +58,7 @@ pub async fn execute(
     // Save OTP to database
     let expires_at = jiff::Timestamp::now()
         + SignedDuration::from_mins(crate::constant::RESET_OTP_EXPIRES_MINUTES);
-    let reset_token = PasswordResetToken {
-        id: Uuid::nil(),
-        user_id: user.id,
-        token: otp.clone(),
-        retry_count: 0,
-        expires_at: format_rfc3339(expires_at),
-        created_at: None,
-        user: toasty::Deferred::default(),
-    };
-    password_reset_repository::create(context, reset_token)
+    password_reset_repository::create(context, user.id, otp.clone(), format_rfc3339(expires_at))
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

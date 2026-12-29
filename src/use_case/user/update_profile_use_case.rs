@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::StatusCode;
 use rust_i18n::t;
 
@@ -25,17 +26,20 @@ pub async fn execute(
         )
     })?;
 
-    let mut user = current_user.clone();
+    let mut changes = UserChangeset::default();
     let mut old_avatar = None;
 
     // Only update fields that were provided
     for field in fields {
         match field.as_str() {
-            "first_name" => user.first_name = dto.first_name.clone(),
-            "last_name" => user.last_name = dto.last_name.clone(),
-            "display_name" => user.display_name = dto.display_name.clone(),
+            "first_name" => changes = changes.first_name(dto.first_name.clone()),
+            "last_name" => changes = changes.last_name(dto.last_name.clone()),
+            "display_name" => changes = changes.display_name(dto.display_name.clone()),
             "phone" => {
-                user.phone = user_service::normalize_phone(dto.phone.as_deref(), &context.locale)?
+                changes = changes.phone(user_service::normalize_phone(
+                    dto.phone.as_deref(),
+                    &context.locale,
+                )?)
             }
             "avatar_upload_id" => {
                 let avatar = match dto.avatar_upload_id {
@@ -46,21 +50,22 @@ pub async fn execute(
                     }
                     None => None,
                 };
-                old_avatar = std::mem::replace(&mut user.avatar, avatar);
+                old_avatar = current_user.avatar.as_deref();
+                changes = changes.avatar(avatar);
             }
             _ => {}
         }
     }
 
-    user.display_name = Some(user.resolved_display_name());
+    let changes = changes.with_resolved_display_name(current_user);
 
     // Update the user
-    let updated_user = user_repository::update(context, user)
+    let updated_user = user_repository::update(context, current_user.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 
     if let Some(url) = old_avatar {
-        upload_service::release(context, &url).await;
+        upload_service::release(context, url).await;
     }
 
     // Convert to ProfileDTO

@@ -1,7 +1,7 @@
 use my_axum::{
     core::{context::Context, runbook},
     model::{auth::refresh_token::RefreshToken, folder::Folder, upload::Upload, user::User},
-    repository::user_repository,
+    repository::user_repository::{self, NewUser},
 };
 
 use crate::setup::app::TestApp;
@@ -47,7 +47,7 @@ async fn bench_seed_creates_signed_in_users_and_cleanup_removes_only_them() {
     let context = Context::builder(test_app.begin_transaction().await).build();
     let real = user_repository::create(
         &context,
-        User {
+        NewUser {
             email: "real@bench.invalid".to_string(),
             role: "user".to_string(),
             ..Default::default()

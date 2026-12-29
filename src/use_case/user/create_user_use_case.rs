@@ -1,5 +1,4 @@
 use axum::http::StatusCode;
-use uuid::Uuid;
 
 use crate::{
     constant::ROLE_USER,
@@ -8,8 +7,7 @@ use crate::{
         dto::{error_dto::ErrorDTO, response_dto::ResponseDTO},
     },
     dto::user_dto::{UserCreateDTO, UserDTO},
-    model::user::User,
-    repository::user_repository,
+    repository::user_repository::{self, NewUser},
     service::user_service,
     util::auth::password,
 };
@@ -36,26 +34,14 @@ pub async fn execute(
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 
-    let user = User {
-        id: Uuid::nil(),
+    let user = NewUser {
         email: user_service::normalize_email(&dto.email),
         password: hashed_password,
         role,
-        email_verified_at: None,
-        google_linked_at: None,
-        disabled_at: None,
-        storage_quota_bytes: None,
         first_name: dto.first_name,
         last_name: dto.last_name,
-        display_name: None,
         phone,
-        avatar: None,
-        created_at: None,
-        updated_at: None,
-        created_user_id: None,
-        updated_user_id: None,
-        password_reset_tokens: toasty::Deferred::default(),
-        refresh_tokens: toasty::Deferred::default(),
+        ..Default::default()
     };
 
     let user_model = user_repository::create(context, user)

@@ -1,3 +1,4 @@
+use crate::repository::user_repository::UserChangeset;
 use axum::http::StatusCode;
 use uuid::Uuid;
 
@@ -21,8 +22,8 @@ pub async fn execute(
     if user.role != dto.role {
         // An admin demoting themselves could leave nobody able to manage users.
         user_service::ensure_not_self(context, user_id, "user.cannot_change_own_role")?;
-        user.role = dto.role;
-        user = user_repository::update(context, user)
+        let changes = UserChangeset::default().role(dto.role);
+        user = user_repository::update(context, user.id, changes)
             .await
             .map_err(ErrorDTO::map_internal_error)?;
     }

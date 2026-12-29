@@ -43,8 +43,8 @@ pub async fn execute(
 
     let created = feedback_repository::create(
         context,
-        current_user.id,
         NewFeedback {
+            user_id: current_user.id,
             kind: dto.kind.as_ref().to_string(),
             status: FeedbackStatus::Open.as_ref().to_string(),
             title,

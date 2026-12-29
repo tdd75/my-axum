@@ -650,10 +650,17 @@ async fn insert_tree(test_app: &TestApp) {
         .unwrap()
         .unwrap();
     let folder = async |name: &str, parent_id: Option<Uuid>| {
-        folder_repository::create(&context, user.id, parent_id, name)
-            .await
-            .unwrap()
-            .id
+        folder_repository::create(
+            &context,
+            folder_repository::NewFolder {
+                user_id: user.id,
+                parent_id,
+                name: name.to_string(),
+            },
+        )
+        .await
+        .unwrap()
+        .id
     };
     let a = folder("A", None).await;
     let x = folder("x", Some(a)).await;

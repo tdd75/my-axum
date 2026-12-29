@@ -340,7 +340,15 @@ impl<'a> Copier<'a> {
             return Ok(folder.id);
         }
         let context = self.context().await?;
-        let folder = folder_repository::create(&context, self.user.id, parent, name).await?;
+        let folder = folder_repository::create(
+            &context,
+            folder_repository::NewFolder {
+                user_id: self.user.id,
+                parent_id: parent,
+                name: name.to_string(),
+            },
+        )
+        .await?;
         context.commit().await?;
         let id = folder.id;
         self.folders.push(folder);

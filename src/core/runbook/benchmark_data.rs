@@ -142,7 +142,7 @@ impl Runbook for BenchCleanup {
         let (users, _) = user_repository::search(
             context,
             &UserSearchParams {
-                email: Some(EMAIL_DOMAIN),
+                email_contains: Some(EMAIL_DOMAIN),
                 ..Default::default()
             },
         )
@@ -209,9 +209,16 @@ async fn seed_user(
 
     let mut folder_ids = vec![None];
     for number in 1..=FOLDERS_PER_USER {
-        let folder = folder_repository::create(context, user.id, None, &format!("Folder {number}"))
-            .await
-            .map_err(RunbookError::internal_error)?;
+        let folder = folder_repository::create(
+            context,
+            folder_repository::NewFolder {
+                user_id: user.id,
+                parent_id: None,
+                name: format!("Folder {number}"),
+            },
+        )
+        .await
+        .map_err(RunbookError::internal_error)?;
         folder_ids.push(Some(folder.id));
     }
 

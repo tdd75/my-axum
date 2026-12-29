@@ -63,9 +63,14 @@ pub async fn check_reset_otp(
                 .to_string(),
             ));
         }
-        password_reset_repository::update_retry_count(context, token, retry_count)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+        password_reset_repository::apply_changes(
+            context,
+            token.id,
+            password_reset_repository::PasswordResetTokenChangeset::default()
+                .retry_count(retry_count),
+        )
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
         return Err(invalid());
     }
 
@@ -120,9 +125,14 @@ pub async fn check_verify_code(
                 .to_string(),
             ));
         }
-        email_verify_code_repository::update_retry_count(context, stored, retry_count)
-            .await
-            .map_err(ErrorDTO::map_internal_error)?;
+        email_verify_code_repository::apply_changes(
+            context,
+            stored.id,
+            email_verify_code_repository::EmailVerifyCodeChangeset::default()
+                .retry_count(retry_count),
+        )
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
         return Err(invalid());
     }
 

@@ -1,10 +1,7 @@
 use crate::util::time::now_rfc3339;
 use crate::{
     core::{context::Context, db::instrumented::InstrumentedDb},
-    repository::{
-        auth::passkey_challenge_repository,
-        auth::refresh_token_repository::{self, RefreshTokenSearchParams},
-    },
+    repository::{auth::passkey_challenge_repository, auth::refresh_token_repository},
 };
 use color_eyre::eyre;
 use toasty::Db;
@@ -15,9 +12,9 @@ pub async fn clean_expired_tokens(db: Db) -> Result<(), eyre::Report> {
     let txn = InstrumentedDb::from(db).begin_transaction().await?;
     let context = Context::builder(txn).build();
 
-    let (expired_tokens, _) = refresh_token_repository::search(
+    let expired_tokens = refresh_token_repository::find_many(
         &context,
-        &RefreshTokenSearchParams {
+        refresh_token_repository::RefreshTokenFilter {
             expires_at_or_before: Some(&now_rfc3339()),
             ..Default::default()
         },

@@ -15,7 +15,15 @@ async fn upload_changeset_updates_only_set_fields_clears_nulls_and_handles_empty
     let app = TestApp::spawn_db_only().await;
     let context = Context::builder(app.begin_transaction().await).build();
     let user_id = Uuid::now_v7();
-    let folder = folder_repository::create(&context, user_id, None, "Docs").await?;
+    let folder = folder_repository::create(
+        &context,
+        folder_repository::NewFolder {
+            user_id,
+            parent_id: None,
+            name: "Docs".to_string(),
+        },
+    )
+    .await?;
 
     let upload = upload_repository::create(
         &context,
@@ -64,7 +72,7 @@ async fn upload_changeset_updates_only_set_fields_clears_nulls_and_handles_empty
     // Folder rename normalizes NFD accents to NFC.
     let renamed = folder_repository::update(
         &context,
-        folder,
+        folder.id,
         folder_repository::FolderChangeset {
             name: Some("Thu\u{031b} mu\u{0323}c".to_string()),
             ..Default::default()
@@ -81,7 +89,15 @@ async fn upload_search_supports_any_null_not_null_and_value_filters() -> color_e
     let app = TestApp::spawn_db_only().await;
     let context = Context::builder(app.begin_transaction().await).build();
     let user_id = Uuid::now_v7();
-    let folder = folder_repository::create(&context, user_id, None, "Docs").await?;
+    let folder = folder_repository::create(
+        &context,
+        folder_repository::NewFolder {
+            user_id,
+            parent_id: None,
+            name: "Docs".to_string(),
+        },
+    )
+    .await?;
 
     let root_file = upload_repository::create(
         &context,
@@ -222,7 +238,15 @@ async fn regression_move_files_uses_one_batch_write() -> color_eyre::Result<()> 
     let app = TestApp::spawn_db_only().await;
     let context = Context::builder(app.begin_transaction().await).build();
     let user_id = Uuid::now_v7();
-    let folder = folder_repository::create(&context, user_id, None, "Docs").await?;
+    let folder = folder_repository::create(
+        &context,
+        folder_repository::NewFolder {
+            user_id,
+            parent_id: None,
+            name: "Docs".to_string(),
+        },
+    )
+    .await?;
     let mut ids = vec![];
     for key in ["first", "second", "third"] {
         let file = upload_repository::create(
@@ -254,7 +278,7 @@ async fn regression_move_files_uses_one_batch_write() -> color_eyre::Result<()> 
         query_counter::current()
     })
     .await;
-    assert_eq!(count, 3); // Load files and folders, then update all files.
+    assert_eq!(count, 3); // Count files, load folders, then update all files.
     for id in ids {
         assert_eq!(
             upload_repository::find_by_id(&context, id)
@@ -320,6 +344,61 @@ async fn batch_updates_require_ids_and_respect_every_filter() -> color_eyre::Res
     assert_eq!(all.len(), ids.len());
     for row in all {
         assert_eq!(row.name.as_deref(), (row.id == ids[0]).then_some("updated"));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn moving_multiple_folders_uses_one_scoped_update() -> color_eyre::Result<()> {
+    use folder_repository::{NewFolder, create};
+    use my_axum::{
+        core::db::query_counter, dto::file_dto::FileMoveDTO, use_case::file::move_file_use_case,
+    };
+    let app = TestApp::spawn_db_only().await;
+    let context = Context::builder(app.begin_transaction().await).build();
+    let user_id = Uuid::now_v7();
+    let root = create(
+        &context,
+        NewFolder {
+            user_id,
+            parent_id: None,
+            name: "root".into(),
+        },
+    )
+    .await?;
+    let mut ids = Vec::new();
+    for name in ["a", "b", "c"] {
+        ids.push(
+            create(
+                &context,
+                NewFolder {
+                    user_id,
+                    parent_id: Some(root.id),
+                    name: name.into(),
+                },
+            )
+            .await?
+            .id,
+        );
+    }
+    query_counter::scope(async {
+        move_file_use_case::execute(
+            &context,
+            user_id,
+            FileMoveDTO {
+                file_ids: vec![],
+                folder_ids: ids[..2].to_vec(),
+                target_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(query_counter::current(), 2);
+    })
+    .await;
+    for (i, id) in ids.into_iter().enumerate() {
+        let folder = folder_repository::find_by_id(&context, id).await?.unwrap();
+        assert_eq!(folder.parent_id, (i == 2).then_some(root.id));
     }
     Ok(())
 }

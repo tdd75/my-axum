@@ -22,9 +22,11 @@ mod reset_password_use_case_tests {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
         password_reset_repository::create(
             context,
-            user_id,
-            otp.to_string(),
-            format_rfc3339(expires_at),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: otp.to_string(),
+                expires_at: format_rfc3339(expires_at),
+            },
         )
         .await
         .unwrap()
@@ -201,9 +203,11 @@ mod reset_password_use_case_tests {
         let otp = "123456";
         password_reset_repository::create(
             &context,
-            created_user.id,
-            otp.to_string(),
-            format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id: created_user.id,
+                token: otp.to_string(),
+                expires_at: format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+            },
         )
         .await
         .unwrap();
@@ -253,10 +257,11 @@ mod reset_password_use_case_tests {
         let token = create_reset_token(&context, created_user.id, otp).await;
 
         // One wrong guess left
-        my_axum::repository::auth::password_reset_repository::update_retry_count(
+        my_axum::repository::auth::password_reset_repository::update(
             &context,
-            token,
-            my_axum::constant::RESET_OTP_MAX_ATTEMPTS - 1,
+            token.id,
+            password_reset_repository::PasswordResetTokenChangeset::default()
+                .retry_count(my_axum::constant::RESET_OTP_MAX_ATTEMPTS - 1),
         )
         .await
         .unwrap();

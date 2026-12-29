@@ -58,9 +58,16 @@ pub async fn execute(
     // Save OTP to database
     let expires_at = jiff::Timestamp::now()
         + SignedDuration::from_mins(crate::constant::RESET_OTP_EXPIRES_MINUTES);
-    password_reset_repository::create(context, user.id, otp.clone(), format_rfc3339(expires_at))
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    password_reset_repository::create(
+        context,
+        password_reset_repository::NewPasswordResetToken {
+            user_id: user.id,
+            token: otp.clone(),
+            expires_at: format_rfc3339(expires_at),
+        },
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
 
     // Send password reset email
     send_forgot_password_email(context, &user, &otp).await?;

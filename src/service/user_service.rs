@@ -19,12 +19,9 @@ use crate::{
     dto::user_dto::{UserDTO, UserSecurityDTO, UserStorageDTO, UserWithRelations},
     model::user::User,
     repository::{
-        auth::email_verify_code_repository,
-        auth::passkey_repository,
-        auth::password_reset_repository,
-        auth::refresh_token_repository,
-        folder_repository, upload_repository,
-        user_repository::{self, UserSearchParams},
+        auth::email_verify_code_repository, auth::passkey_repository,
+        auth::password_reset_repository, auth::refresh_token_repository, folder_repository,
+        upload_repository, user_repository,
     },
     service::upload_service,
 };
@@ -52,9 +49,9 @@ pub async fn build_user_map(
     context: &Context,
     user_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, User>, ErrorDTO> {
-    let (users, _) = user_repository::search(
+    let users = user_repository::find_many(
         context,
-        &UserSearchParams {
+        user_repository::UserFilter {
             ids: Some(user_ids),
             ..Default::default()
         },
@@ -324,9 +321,11 @@ async fn replace_verify_code(context: &Context, user_id: Uuid) -> Result<String,
         jiff::Timestamp::now() + jiff::SignedDuration::from_hours(EMAIL_VERIFY_EXPIRES_HOURS);
     email_verify_code_repository::create(
         context,
-        user_id,
-        code.clone(),
-        format_rfc3339(expires_at),
+        email_verify_code_repository::NewEmailVerifyCode {
+            user_id,
+            code: code.clone(),
+            expires_at: format_rfc3339(expires_at),
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;
@@ -349,22 +348,23 @@ pub async fn update_for_email(
     user: &User,
     changes: UserChangeset,
 ) -> Result<User, ErrorDTO> {
-    user_repository::update_one(
-        context,
-        user_repository::UserFilter {
-            id: user.id,
-            email: Some(&user.email),
-        },
-        changes,
-    )
-    .await
-    .map_err(ErrorDTO::map_internal_error)?
-    .ok_or_else(|| {
-        ErrorDTO::new(
-            StatusCode::CONFLICT,
-            t!("auth.email_changed", locale = &context.locale).to_string(),
-        )
-    })
+    let filter = user_repository::UserFilter {
+        ids: Some(&[user.id]),
+        email: Some(&user.email),
+        ..Default::default()
+    };
+    user_repository::update_many(context, filter, changes)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?;
+    user_repository::find_one(context, filter)
+        .await
+        .map_err(ErrorDTO::map_internal_error)?
+        .ok_or_else(|| {
+            ErrorDTO::new(
+                StatusCode::CONFLICT,
+                t!("auth.email_changed", locale = &context.locale).to_string(),
+            )
+        })
 }
 
 /// Marks the email confirmed, drops the pending code and sends the welcome email.

@@ -61,7 +61,7 @@ pub async fn execute(
                 folder_id: FieldFilter::from_optional((!everywhere).then_some(dto.folder_id)),
                 ..upload_service::attached_files(user_id)
             },
-            name: name.filter(|_| !path_search),
+            name_contains: name.filter(|_| !path_search),
             extensions: &extensions,
             content_type_prefixes,
             order_by: &order_by,

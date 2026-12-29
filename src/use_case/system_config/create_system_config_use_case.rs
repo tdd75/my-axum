@@ -27,9 +27,15 @@ pub async fn execute(
             t!("config.exists", locale = &context.locale).to_string(),
         ));
     }
-    let config = system_config_repository::create(context, def.key, dto.value.to_string())
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    let config = system_config_repository::create(
+        context,
+        system_config_repository::NewSystemConfig {
+            key: def.key.to_string(),
+            value: dto.value.to_string(),
+        },
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(
         StatusCode::CREATED,
         system_config_service::dto(context, def, Some(&config)),

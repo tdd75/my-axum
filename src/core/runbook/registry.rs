@@ -63,7 +63,7 @@ pub async fn search_users_with_db(
     let result = user_repository::search(
         &context,
         &UserSearchParams {
-            email: (!normalized.is_empty()).then_some(normalized.as_str()),
+            email_contains: (!normalized.is_empty()).then_some(normalized.as_str()),
             order_by: vec![(UserOrderByField::Email, SortOrder::Asc)],
             page: Some(1),
             page_size: Some(limit),

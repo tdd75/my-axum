@@ -220,7 +220,7 @@ async fn test_search_by_email() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("email_filter_test"),
+            email_contains: Some("email_filter_test"),
             ..Default::default()
         },
     )
@@ -266,7 +266,7 @@ async fn test_search_by_first_name() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            first_name: FieldFilter::Value("Alex"),
+            first_name_contains: Some("Alex"),
             ..Default::default()
         },
     )
@@ -316,7 +316,7 @@ async fn test_search_by_last_name() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            last_name: FieldFilter::Value("Johnson"),
+            last_name_contains: Some("Johnson"),
             ..Default::default()
         },
     )
@@ -366,9 +366,9 @@ async fn test_search_with_multiple_filters() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("test"),
-            first_name: FieldFilter::Value("Alice"),
-            last_name: FieldFilter::Value("Johnson"),
+            first_name_contains: Some("Alice"),
+            last_name_contains: Some("Johnson"),
+            email_contains: Some("test"),
             ..Default::default()
         },
     )
@@ -407,7 +407,7 @@ async fn test_search_pagination() -> Result<(), color_eyre::Report> {
     let (page1_result, page1_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("pagination_test"),
+            email_contains: Some("pagination_test"),
             page: Some(1),
             page_size: Some(5),
             ..Default::default()
@@ -422,7 +422,7 @@ async fn test_search_pagination() -> Result<(), color_eyre::Report> {
     let (page2_result, page2_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("pagination_test"),
+            email_contains: Some("pagination_test"),
             page: Some(2),
             page_size: Some(5),
             ..Default::default()
@@ -437,7 +437,7 @@ async fn test_search_pagination() -> Result<(), color_eyre::Report> {
     let (page3_result, page3_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("pagination_test"),
+            email_contains: Some("pagination_test"),
             page: Some(3),
             page_size: Some(5),
             ..Default::default()
@@ -452,7 +452,7 @@ async fn test_search_pagination() -> Result<(), color_eyre::Report> {
     let (page4_result, page4_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("pagination_test"),
+            email_contains: Some("pagination_test"),
             page: Some(4),
             page_size: Some(5),
             ..Default::default()
@@ -495,7 +495,7 @@ async fn test_search_order_by_before_pagination() -> Result<(), color_eyre::Repo
     let (result, total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("repo_order_page_"),
+            email_contains: Some("repo_order_page_"),
             order_by: vec![(UserOrderByField::Email, SortOrder::Asc)],
             page: Some(1),
             page_size: Some(2),
@@ -527,7 +527,7 @@ async fn test_search_empty_result() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            email: Some("nonexistent"),
+            email_contains: Some("nonexistent"),
             ..Default::default()
         },
     )
@@ -745,7 +745,10 @@ async fn test_search_by_ids() -> Result<(), color_eyre::Report> {
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            ids: Some(&search_ids),
+            filter: user_repository::UserFilter {
+                ids: Some(&search_ids),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -779,7 +782,10 @@ async fn test_search_with_ordering_by_email() -> Result<(), color_eyre::Report> 
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            last_name: FieldFilter::Value("OrderTest"),
+            filter: user_repository::UserFilter {
+                last_name: FieldFilter::Value("OrderTest"),
+                ..Default::default()
+            },
             order_by: vec![(UserOrderByField::Email, SortOrder::Asc)],
             ..Default::default()
         },
@@ -815,7 +821,10 @@ async fn test_search_with_ordering_by_first_name_desc() -> Result<(), color_eyre
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            last_name: FieldFilter::Value("FnameOrder"),
+            filter: user_repository::UserFilter {
+                last_name: FieldFilter::Value("FnameOrder"),
+                ..Default::default()
+            },
             order_by: vec![(UserOrderByField::FirstName, SortOrder::Desc)],
             ..Default::default()
         },
@@ -851,7 +860,10 @@ async fn test_search_with_ordering_by_last_name() -> Result<(), color_eyre::Repo
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            first_name: FieldFilter::Value("Same"),
+            filter: user_repository::UserFilter {
+                first_name: FieldFilter::Value("Same"),
+                ..Default::default()
+            },
             order_by: vec![(UserOrderByField::LastName, SortOrder::Asc)],
             ..Default::default()
         },
@@ -887,7 +899,10 @@ async fn test_search_with_ordering_by_created_at() -> Result<(), color_eyre::Rep
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            last_name: FieldFilter::Value("CreatedOrder"),
+            filter: user_repository::UserFilter {
+                last_name: FieldFilter::Value("CreatedOrder"),
+                ..Default::default()
+            },
             order_by: vec![(UserOrderByField::CreatedAt, SortOrder::Asc)],
             ..Default::default()
         },
@@ -920,7 +935,10 @@ async fn test_search_with_ordering_by_updated_at() -> Result<(), color_eyre::Rep
     let (result, _total_count) = user_repository::search(
         &context,
         &UserSearchParams {
-            last_name: FieldFilter::Value("UpdatedOrder"),
+            filter: user_repository::UserFilter {
+                last_name: FieldFilter::Value("UpdatedOrder"),
+                ..Default::default()
+            },
             order_by: vec![(UserOrderByField::UpdatedAt, SortOrder::Asc)],
             ..Default::default()
         },
@@ -1029,10 +1047,13 @@ async fn test_search_nullable_field_filters() -> Result<(), color_eyre::Report> 
     let (items, _) = user_repository::search(
         &context,
         &UserSearchParams {
-            first_name: FieldFilter::IsNull,
-            disabled_at: FieldFilter::IsNotNull,
-            email_verified_at: FieldFilter::IsNull,
-            storage_quota_bytes: FieldFilter::IsNull,
+            filter: user_repository::UserFilter {
+                first_name: FieldFilter::IsNull,
+                disabled_at: FieldFilter::IsNotNull,
+                email_verified_at: FieldFilter::IsNull,
+                storage_quota_bytes: FieldFilter::IsNull,
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -1045,10 +1066,13 @@ async fn test_search_nullable_field_filters() -> Result<(), color_eyre::Report> 
     let (items, _) = user_repository::search(
         &context,
         &UserSearchParams {
-            first_name: FieldFilter::IsNotNull,
-            email_verified_at: FieldFilter::IsNotNull,
-            disabled_at: FieldFilter::IsNull,
-            storage_quota_bytes: FieldFilter::Value(4096),
+            filter: user_repository::UserFilter {
+                first_name: FieldFilter::IsNotNull,
+                email_verified_at: FieldFilter::IsNotNull,
+                disabled_at: FieldFilter::IsNull,
+                storage_quota_bytes: FieldFilter::Value(4096),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )

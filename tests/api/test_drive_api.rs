@@ -201,9 +201,11 @@ mod connected {
         let context = Context::builder(test_app.begin_transaction().await).build();
         drive_account_repository::create(
             &context,
-            user_id,
-            DRIVE_EMAIL.to_string(),
-            drive_service::seal_token(REVOKED).unwrap(),
+            drive_account_repository::NewDriveAccount {
+                user_id,
+                email: DRIVE_EMAIL.to_string(),
+                refresh_token: drive_service::seal_token(REVOKED).unwrap(),
+            },
         )
         .await
         .unwrap();

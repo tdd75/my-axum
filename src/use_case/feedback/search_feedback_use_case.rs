@@ -13,7 +13,7 @@ use crate::{
     dto::feedback_dto::{FeedbackDTO, FeedbackListDTO, SearchFeedbackDTO},
     repository::{
         feedback_repository::{self, FeedbackSearchParams},
-        user_repository::{self, UserSearchParams},
+        user_repository,
     },
 };
 
@@ -38,9 +38,12 @@ pub async fn execute(
     let (items, total_count) = feedback_repository::search(
         context,
         &FeedbackSearchParams {
-            user_id: user_filter,
-            kind: dto.kind.as_ref().map(|k| k.as_ref()),
-            status: dto.status.as_ref().map(|s| s.as_ref()),
+            filter: feedback_repository::FeedbackFilter {
+                user_id: user_filter,
+                kind: dto.kind.as_ref().map(|k| k.as_ref()),
+                status: dto.status.as_ref().map(|s| s.as_ref()),
+                ..Default::default()
+            },
             page: dto.page,
             page_size: Some(dto.page_size.unwrap_or(FEEDBACK_DEFAULT_PAGE_SIZE)),
         },
@@ -57,9 +60,9 @@ pub async fn execute(
     let authors: HashMap<Uuid, _> = if author_ids.is_empty() {
         HashMap::new()
     } else {
-        let (users, _) = user_repository::search(
+        let users = user_repository::find_many(
             context,
-            &UserSearchParams {
+            user_repository::UserFilter {
                 ids: Some(&author_ids),
                 ..Default::default()
             },

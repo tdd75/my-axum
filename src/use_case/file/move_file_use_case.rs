@@ -28,18 +28,17 @@ pub async fn execute(
         statuses: Some(&[UPLOAD_STATUS_ATTACHED]),
         ..Default::default()
     };
-    let uploads = upload_repository::find_many(context, filter)
+    let file_count = upload_repository::count(context, filter)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     let folders = folder_repository::find_by_user(context, user_id)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    let moving: Vec<_> = folders
+    let folder_count = folders
         .iter()
         .filter(|folder| dto.folder_ids.contains(&folder.id))
-        .cloned()
-        .collect();
-    if uploads.len() != dto.file_ids.len() || moving.len() != dto.folder_ids.len() {
+        .count();
+    if file_count != dto.file_ids.len() || folder_count != dto.folder_ids.len() {
         return Err(ErrorDTO::new(
             StatusCode::NOT_FOUND,
             t!("file.not_found", locale = &context.locale).to_string(),
@@ -61,17 +60,16 @@ pub async fn execute(
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;
-    for folder in moving {
-        folder_repository::update(
-            context,
-            folder,
-            folder_repository::FolderChangeset {
-                parent_id: Some(dto.target_id),
-                ..Default::default()
-            },
-        )
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
-    }
+    folder_repository::update_many(
+        context,
+        folder_repository::FolderFilter {
+            ids: Some(&dto.folder_ids),
+            user_id: Some(user_id),
+            ..Default::default()
+        },
+        folder_repository::FolderChangeset::default().parent_id(dto.target_id),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(StatusCode::NO_CONTENT, ()))
 }

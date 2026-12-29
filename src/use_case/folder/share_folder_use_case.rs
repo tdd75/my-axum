@@ -18,11 +18,8 @@ pub async fn execute(context: &Context, id: Uuid) -> Result<ResponseDTO<FolderDT
         let token = uuid::Uuid::new_v4().simple().to_string();
         folder = folder_repository::update(
             context,
-            folder,
-            folder_repository::FolderChangeset {
-                share_token: Some(Some(token)),
-                ..Default::default()
-            },
+            folder.id,
+            folder_repository::FolderChangeset::default().share_token(Some(token)),
         )
         .await
         .map_err(ErrorDTO::map_internal_error)?;

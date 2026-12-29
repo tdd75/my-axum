@@ -46,10 +46,12 @@ pub async fn save_challenge<T: Serialize>(
         jiff::Timestamp::now() + jiff::SignedDuration::from_mins(CHALLENGE_EXPIRES_MINUTES);
     passkey_challenge_repository::create(
         context,
-        token.clone(),
-        user_id,
-        serde_json::to_string(state).map_err(ErrorDTO::map_internal_error)?,
-        format_rfc3339(expires_at),
+        passkey_challenge_repository::NewPasskeyChallenge {
+            token: token.clone(),
+            user_id,
+            state: serde_json::to_string(state).map_err(ErrorDTO::map_internal_error)?,
+            expires_at: format_rfc3339(expires_at),
+        },
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

@@ -271,9 +271,11 @@ mod update_user_tests {
             );
             password_reset_repository::create(
                 &context,
-                user_to_update.id,
-                "123456".into(),
-                "2099-01-01T00:00:00Z".into(),
+                password_reset_repository::NewPasswordResetToken {
+                    user_id: user_to_update.id,
+                    token: "123456".into(),
+                    expires_at: "2099-01-01T00:00:00Z".into(),
+                },
             )
             .await?;
             let _: () = context.commit().await?;

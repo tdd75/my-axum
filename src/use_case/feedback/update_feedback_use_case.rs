@@ -26,7 +26,7 @@ pub async fn execute(
         ));
     }
 
-    let mut feedback = feedback_repository::find_by_id(context, id)
+    let feedback = feedback_repository::find_by_id(context, id)
         .await
         .map_err(ErrorDTO::map_internal_error)?
         .ok_or_else(|| {
@@ -36,16 +36,12 @@ pub async fn execute(
             )
         })?;
 
-    let status = dto
-        .status
-        .map(|s| s.as_ref().to_string())
-        .unwrap_or_else(|| feedback.status.clone());
-    let admin_note = dto
-        .admin_note
-        .map(|note| note.trim().to_string())
-        .unwrap_or_else(|| feedback.admin_note.clone());
-
-    feedback_repository::update(context, &mut feedback, status, admin_note)
+    let changes = feedback_repository::FeedbackChangeset {
+        status: dto.status.map(|s| s.as_ref().to_string()),
+        admin_note: dto.admin_note.map(|note| note.trim().to_string()),
+        ..Default::default()
+    };
+    let feedback = feedback_repository::update(context, feedback.id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
 

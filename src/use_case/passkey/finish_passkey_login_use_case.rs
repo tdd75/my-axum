@@ -46,9 +46,15 @@ pub async fn execute(
     session_service::ensure_active(&user, StatusCode::FORBIDDEN, &context.locale)?;
     key.update_credential(&result);
     let credential = serde_json::to_string(&key).map_err(ErrorDTO::map_internal_error)?;
-    passkey_repository::update(context, stored, credential, now_rfc3339())
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    passkey_repository::apply_changes(
+        context,
+        stored.id,
+        passkey_repository::PasskeyChangeset::default()
+            .credential(credential)
+            .last_used_at(Some(now_rfc3339())),
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
 
     let cookies = session_service::start_session(context, user.id, headers).await?;
     Ok(ResponseDTO::with_headers(

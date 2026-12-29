@@ -124,9 +124,12 @@ async fn test_find_by_user_and_token_success() -> Result<(), color_eyre::Report>
     // Test find_by_user_and_token
     let result = refresh_token_repository::find_one(
         &context,
-        created_user.id,
-        token_value,
-        &my_axum::util::time::now_rfc3339(),
+        refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            token: Some(token_value),
+            expires_after: Some(&my_axum::util::time::now_rfc3339()),
+            ..Default::default()
+        },
     )
     .await?;
 
@@ -168,9 +171,12 @@ async fn test_find_by_user_and_token_expired() -> Result<(), color_eyre::Report>
     // Test find_by_user_and_token with expired token
     let result = refresh_token_repository::find_one(
         &context,
-        created_user.id,
-        token_value,
-        &my_axum::util::time::now_rfc3339(),
+        refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            token: Some(token_value),
+            expires_after: Some(&my_axum::util::time::now_rfc3339()),
+            ..Default::default()
+        },
     )
     .await?;
 
@@ -211,7 +217,10 @@ async fn test_search_by_user_id() -> Result<(), color_eyre::Report> {
 
     // Search by user_id
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (results, total_count) = refresh_token_repository::search(&context, &params).await?;
@@ -267,8 +276,11 @@ async fn test_search_expired_tokens() -> Result<(), color_eyre::Report> {
 
     // Search for expired tokens
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
-        expires_at_or_before: Some(&my_axum::util::time::now_rfc3339()),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            expires_at_or_before: Some(&my_axum::util::time::now_rfc3339()),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (expired_results, expired_total_count) =
@@ -278,8 +290,11 @@ async fn test_search_expired_tokens() -> Result<(), color_eyre::Report> {
 
     // Search for valid tokens
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
-        expires_after: Some(&my_axum::util::time::now_rfc3339()),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            expires_after: Some(&my_axum::util::time::now_rfc3339()),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (valid_results, valid_total_count) =
@@ -365,7 +380,10 @@ async fn test_delete_by_tokens_batch() -> Result<(), color_eyre::Report> {
 
     // Verify all tokens exist
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (before_delete, before_delete_total_count) =
@@ -416,7 +434,10 @@ async fn test_search_with_pagination() -> Result<(), color_eyre::Report> {
 
     // Test pagination - first page
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            ..Default::default()
+        },
         page: Some(1),
         page_size: Some(5),
         ..Default::default()
@@ -427,7 +448,10 @@ async fn test_search_with_pagination() -> Result<(), color_eyre::Report> {
 
     // Test pagination - second page
     let params = RefreshTokenSearchParams {
-        user_id: Some(created_user.id),
+        filter: refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(created_user.id),
+            ..Default::default()
+        },
         page: Some(2),
         page_size: Some(5),
         ..Default::default()
@@ -532,7 +556,10 @@ async fn test_search_by_session_id_filter() -> Result<(), color_eyre::Report> {
     let (_, total) = refresh_token_repository::search(
         &context,
         &RefreshTokenSearchParams {
-            user_id: Some(user.id),
+            filter: refresh_token_repository::RefreshTokenFilter {
+                user_id: Some(user.id),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -542,8 +569,11 @@ async fn test_search_by_session_id_filter() -> Result<(), color_eyre::Report> {
     let (items, _) = refresh_token_repository::search(
         &context,
         &RefreshTokenSearchParams {
-            user_id: Some(user.id),
-            session_id: FieldFilter::IsNull,
+            filter: refresh_token_repository::RefreshTokenFilter {
+                user_id: Some(user.id),
+                session_id: FieldFilter::IsNull,
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -556,8 +586,11 @@ async fn test_search_by_session_id_filter() -> Result<(), color_eyre::Report> {
     let (items, _) = refresh_token_repository::search(
         &context,
         &RefreshTokenSearchParams {
-            user_id: Some(user.id),
-            session_id: FieldFilter::IsNotNull,
+            filter: refresh_token_repository::RefreshTokenFilter {
+                user_id: Some(user.id),
+                session_id: FieldFilter::IsNotNull,
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -570,8 +603,11 @@ async fn test_search_by_session_id_filter() -> Result<(), color_eyre::Report> {
     let (items, _) = refresh_token_repository::search(
         &context,
         &RefreshTokenSearchParams {
-            user_id: Some(user.id),
-            session_id: FieldFilter::Value(session_id),
+            filter: refresh_token_repository::RefreshTokenFilter {
+                user_id: Some(user.id),
+                session_id: FieldFilter::Value(session_id),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )

@@ -12,12 +12,18 @@ use crate::{
 };
 
 pub async fn execute(context: &Context) -> Result<ResponseDTO<AdminStatsDTO>, ErrorDTO> {
-    let user_count = user_repository::count(context, None)
+    let user_count = user_repository::count(context, Default::default())
         .await
         .map_err(ErrorDTO::map_internal_error)?;
-    let admin_count = user_repository::count(context, Some(ROLE_ADMIN))
-        .await
-        .map_err(ErrorDTO::map_internal_error)?;
+    let admin_count = user_repository::count(
+        context,
+        user_repository::UserFilter {
+            role: Some(ROLE_ADMIN),
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?;
     let usage = upload_usage_service::total_usage(context, UploadKind::File.as_ref())
         .await
         .map_err(ErrorDTO::map_internal_error)?;

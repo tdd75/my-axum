@@ -119,16 +119,16 @@ pub async fn continue_session(
     };
     let id = session.id;
     let seen = seen_session(user_id, headers);
-    let changes = user_session_repository::SessionChangeset {
-        device_info: seen.device_info,
-        ip_address: seen.ip_address,
+    let changes = user_session_repository::UserSessionChangeset {
+        device_info: seen.device_info.map(Some),
+        ip_address: seen.ip_address.map(Some),
         // Preserve the previous city when the request has no location.
         city: seen.country.is_some().then_some(seen.city),
-        country: seen.country,
-        last_active_at: now_rfc3339(),
-        expires_at: seen.expires_at,
+        country: seen.country.map(Some),
+        last_active_at: Some(now_rfc3339()),
+        expires_at: Some(seen.expires_at),
     };
-    user_session_repository::update(context, session, changes)
+    user_session_repository::apply_changes(context, id, changes)
         .await
         .map_err(ErrorDTO::map_internal_error)?;
     let (access, refresh) = generate_session_tokens(user_id, Some(id), remember)?;
@@ -280,7 +280,15 @@ pub async fn active_sessions(
     context: &Context,
     user_id: Uuid,
 ) -> color_eyre::Result<Vec<crate::model::auth::user_session::UserSession>> {
-    user_session_repository::find_many(context, user_id, &now_rfc3339()).await
+    user_session_repository::find_many(
+        context,
+        user_session_repository::UserSessionFilter {
+            user_id: Some(user_id),
+            expires_after: Some(&now_rfc3339()),
+            ..Default::default()
+        },
+    )
+    .await
 }
 
 pub async fn shorten_refresh_expiry(
@@ -289,7 +297,13 @@ pub async fn shorten_refresh_expiry(
     expires_at: &str,
 ) -> color_eyre::Result<()> {
     if token.expires_at.as_str() > expires_at {
-        refresh_token_repository::update_expires_at(context, token, expires_at).await?;
+        refresh_token_repository::apply_changes(
+            context,
+            token.id,
+            refresh_token_repository::RefreshTokenChangeset::default()
+                .expires_at(expires_at.to_string()),
+        )
+        .await?;
     }
     Ok(())
 }

@@ -23,8 +23,24 @@ pub async fn execute(
         .map_err(ErrorDTO::map_internal_error)?;
     let value = dto.value.to_string();
     let config = match existing {
-        Some(config) => system_config_repository::update_value(context, config, value).await,
-        None => system_config_repository::create(context, def.key, value).await,
+        Some(config) => {
+            system_config_repository::update(
+                context,
+                config.id,
+                system_config_repository::SystemConfigChangeset::default().value(value),
+            )
+            .await
+        }
+        None => {
+            system_config_repository::create(
+                context,
+                system_config_repository::NewSystemConfig {
+                    key: def.key.to_string(),
+                    value,
+                },
+            )
+            .await
+        }
     }
     .map_err(ErrorDTO::map_internal_error)?;
     Ok(ResponseDTO::new(

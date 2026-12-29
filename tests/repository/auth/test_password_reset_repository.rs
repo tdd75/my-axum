@@ -34,9 +34,11 @@ mod password_reset_repository_tests {
 
         let created = password_reset_repository::create(
             &context,
-            user_id,
-            "test_token_123".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "test_token_123".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
@@ -56,9 +58,11 @@ mod password_reset_repository_tests {
 
         password_reset_repository::create(
             &context,
-            user_id,
-            "find_me_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "find_me_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
@@ -92,16 +96,22 @@ mod password_reset_repository_tests {
 
         let created = password_reset_repository::create(
             &context,
-            user_id,
-            "update_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "update_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
 
-        let updated = password_reset_repository::update_retry_count(&context, created, 3)
-            .await
-            .unwrap();
+        let updated = password_reset_repository::update(
+            &context,
+            created.id,
+            password_reset_repository::PasswordResetTokenChangeset::default().retry_count(3),
+        )
+        .await
+        .unwrap();
         assert_eq!(updated.retry_count, 3);
     }
 
@@ -113,9 +123,11 @@ mod password_reset_repository_tests {
 
         let created = password_reset_repository::create(
             &context,
-            user_id,
-            "delete_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "delete_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
@@ -138,17 +150,21 @@ mod password_reset_repository_tests {
 
         password_reset_repository::create(
             &context,
-            user_id,
-            "expired_token".to_string(),
-            format_rfc3339(Timestamp::now() - SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "expired_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() - SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
         password_reset_repository::create(
             &context,
-            user_id,
-            "valid_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "valid_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
@@ -183,9 +199,11 @@ mod password_reset_repository_tests {
         for token in ["token1", "token2"] {
             password_reset_repository::create(
                 &context,
-                user_id,
-                token.to_string(),
-                format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+                password_reset_repository::NewPasswordResetToken {
+                    user_id,
+                    token: token.to_string(),
+                    expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+                },
             )
             .await
             .unwrap();
@@ -218,17 +236,21 @@ mod password_reset_repository_tests {
 
         password_reset_repository::create(
             &context,
-            user1_id,
-            "user1_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id: user1_id,
+                token: "user1_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
         password_reset_repository::create(
             &context,
-            user2_id,
-            "user2_token".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id: user2_id,
+                token: "user2_token".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();
@@ -259,9 +281,11 @@ mod password_reset_repository_tests {
 
         let created = password_reset_repository::create(
             &context,
-            user_id,
-            "created_at_test".to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: "created_at_test".to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_hours(1)),
+            },
         )
         .await
         .unwrap();

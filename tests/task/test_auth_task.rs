@@ -71,7 +71,10 @@ mod auth_task_tests {
             let (_, total_count) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -95,7 +98,10 @@ mod auth_task_tests {
             let (tokens, _) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -167,7 +173,10 @@ mod auth_task_tests {
             let (tokens, _) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -254,7 +263,10 @@ mod auth_task_tests {
             let (_, total_count) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -275,7 +287,10 @@ mod auth_task_tests {
             let (_, total_count) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -353,7 +368,10 @@ mod auth_task_tests {
                 let (tokens, _) = refresh_token_repository::search(
                     &context,
                     &RefreshTokenSearchParams {
-                        user_id: Some(user_id),
+                        filter: refresh_token_repository::RefreshTokenFilter {
+                            user_id: Some(user_id),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 )
@@ -431,7 +449,10 @@ mod auth_task_tests {
             let (tokens, _) = refresh_token_repository::search(
                 &context,
                 &RefreshTokenSearchParams {
-                    user_id: Some(*created_user_id.as_ref().unwrap()),
+                    filter: refresh_token_repository::RefreshTokenFilter {
+                        user_id: Some(*created_user_id.as_ref().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )

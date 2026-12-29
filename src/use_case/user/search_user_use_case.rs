@@ -20,14 +20,16 @@ pub async fn execute(
     let (users, total_count) = user_repository::search(
         context,
         &UserSearchParams {
-            email: dto.email.as_deref(),
-            first_name: dto.first_name.as_deref().into(),
-            last_name: dto.last_name.as_deref().into(),
-            role: dto.role.as_deref(),
+            filter: user_repository::UserFilter {
+                role: dto.role.as_deref(),
+                ..Default::default()
+            },
+            email_contains: dto.email.as_deref(),
+            first_name_contains: dto.first_name.as_deref(),
+            last_name_contains: dto.last_name.as_deref(),
             order_by: parse_user_order_by(dto.order_by.as_deref()),
             page: dto.page,
             page_size: dto.page_size,
-            ..Default::default()
         },
     )
     .await

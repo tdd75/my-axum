@@ -58,14 +58,27 @@ pub async fn execute(
         .map_err(ErrorDTO::map_internal_error)?;
     match stored {
         Some(account) => {
-            drive_account_repository::update(context, account, email, sealed)
-                .await
-                .map_err(ErrorDTO::map_internal_error)?;
+            drive_account_repository::apply_changes(
+                context,
+                account.id,
+                drive_account_repository::DriveAccountChangeset::default()
+                    .email(email)
+                    .refresh_token(sealed),
+            )
+            .await
+            .map_err(ErrorDTO::map_internal_error)?;
         }
         None => {
-            drive_account_repository::create(context, user_id, email, sealed)
-                .await
-                .map_err(ErrorDTO::map_internal_error)?;
+            drive_account_repository::create(
+                context,
+                drive_account_repository::NewDriveAccount {
+                    user_id,
+                    email,
+                    refresh_token: sealed,
+                },
+            )
+            .await
+            .map_err(ErrorDTO::map_internal_error)?;
         }
     }
     Ok(())

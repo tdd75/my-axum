@@ -3,10 +3,7 @@ use async_trait::async_trait;
 use crate::{
     config::setting::Setting,
     core::context::Context,
-    repository::{
-        auth::refresh_token_repository::{self, RefreshTokenSearchParams},
-        user_repository,
-    },
+    repository::{auth::refresh_token_repository, user_repository},
 };
 
 use super::{
@@ -74,9 +71,9 @@ async fn delete_refresh_tokens_by_email(
         .map_err(RunbookError::internal_error)?
         .ok_or_else(|| RunbookError::not_found(format!("User not found for email: {email}")))?;
 
-    let (_, deleted_count) = refresh_token_repository::search(
+    let deleted_count = refresh_token_repository::count(
         context,
-        &RefreshTokenSearchParams {
+        refresh_token_repository::RefreshTokenFilter {
             user_id: Some(user.id),
             ..Default::default()
         },

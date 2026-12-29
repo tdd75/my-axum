@@ -1,13 +1,12 @@
+use crate::core::context::Context;
+use crate::model::feedback::Feedback;
 use crate::util::time::now_rfc3339;
 use color_eyre::Result;
 use toasty::stmt::{List, Query};
 use uuid::Uuid;
 
-use crate::core::context::Context;
-use crate::core::db::pagination::calculate_offset;
-use crate::model::feedback::Feedback;
-
 pub struct NewFeedback {
+    pub user_id: Uuid,
     pub kind: String,
     pub status: String,
     pub title: String,
@@ -16,60 +15,11 @@ pub struct NewFeedback {
     pub user_agent: String,
 }
 
-#[derive(Default)]
-pub struct FeedbackSearchParams<'a> {
-    pub user_id: Option<Uuid>,
-    pub kind: Option<&'a str>,
-    pub status: Option<&'a str>,
-    pub page: Option<u64>,
-    pub page_size: Option<u64>,
-}
-
-pub async fn search(
-    context: &Context,
-    params: &FeedbackSearchParams<'_>,
-) -> Result<(Vec<Feedback>, usize)> {
-    let mut txn = context.txn();
-    let mut query = Query::<List<Feedback>>::all();
-    if let Some(user_id) = params.user_id {
-        query = query.filter(Feedback::fields().user_id().eq(user_id));
-    }
-    if let Some(kind) = params.kind {
-        query = query.filter(Feedback::fields().kind().eq(kind));
-    }
-    if let Some(status) = params.status {
-        query = query.filter(Feedback::fields().status().eq(status));
-    }
-
-    let total_count = query.clone().count().exec(&mut txn).await? as usize;
-
-    query = query.order_by(Feedback::fields().created_at().desc());
-    if let Some(page_size) = params.page_size {
-        query = query.limit(page_size as usize);
-        let offset = calculate_offset(params.page, page_size) as usize;
-        if offset > 0 {
-            query = query.offset(offset);
-        }
-    }
-
-    let items = query.exec(&mut txn).await?;
-    Ok((items, total_count))
-}
-
-pub async fn find_by_id(context: &Context, id: Uuid) -> Result<Option<Feedback>> {
-    let mut txn = context.txn();
-    Ok(Query::<List<Feedback>>::all()
-        .filter(Feedback::fields().id().eq(id))
-        .first()
-        .exec(&mut txn)
-        .await?)
-}
-
-pub async fn create(context: &Context, user_id: Uuid, new: NewFeedback) -> Result<Feedback> {
+pub async fn create(context: &Context, new: NewFeedback) -> Result<Feedback> {
     let now = now_rfc3339();
     let mut txn = context.txn();
     Ok(Feedback::create()
-        .user_id(user_id)
+        .user_id(new.user_id)
         .kind(new.kind)
         .status(new.status)
         .title(new.title)
@@ -83,26 +33,109 @@ pub async fn create(context: &Context, user_id: Uuid, new: NewFeedback) -> Resul
         .await?)
 }
 
-pub async fn update(
-    context: &Context,
-    feedback: &mut Feedback,
-    status: String,
-    admin_note: String,
-) -> Result<()> {
-    let mut txn = context.txn();
-    feedback
-        .update()
-        .status(status)
-        .admin_note(admin_note)
-        .updated_at(now_rfc3339())
-        .exec(&mut txn)
-        .await?;
-    Ok(())
+#[derive(Default, Clone, Copy)]
+pub struct FeedbackFilter<'a> {
+    pub ids: Option<&'a [Uuid]>,
+    pub user_id: Option<Uuid>,
+    pub kind: Option<&'a str>,
+    pub status: Option<&'a str>,
+    pub title: Option<&'a str>,
+    pub message: Option<&'a str>,
+    pub page_url: Option<&'a str>,
+    pub user_agent: Option<&'a str>,
+    pub admin_note: Option<&'a str>,
+    pub created_at: Option<&'a str>,
+    pub updated_at: Option<&'a str>,
 }
 
-pub async fn delete(context: &Context, feedback: Feedback) -> Result<()> {
-    let mut txn = context.txn();
-    feedback.delete().exec(&mut txn).await?;
+impl FeedbackFilter<'_> {
+    fn matches_nothing(&self) -> bool {
+        self.ids == Some(&[])
+    }
+
+    fn query(&self) -> Query<List<Feedback>> {
+        let fields = Feedback::fields();
+        let mut query = Query::<List<Feedback>>::all();
+        if let Some(ids) = self.ids {
+            query = query.filter(fields.id().in_list(ids.to_vec()));
+        }
+        if let Some(value) = self.user_id {
+            query = query.filter(fields.user_id().eq(value));
+        }
+        if let Some(value) = self.kind {
+            query = query.filter(fields.kind().eq(value));
+        }
+        if let Some(value) = self.status {
+            query = query.filter(fields.status().eq(value));
+        }
+        if let Some(value) = self.title {
+            query = query.filter(fields.title().eq(value));
+        }
+        if let Some(value) = self.message {
+            query = query.filter(fields.message().eq(value));
+        }
+        if let Some(value) = self.page_url {
+            query = query.filter(fields.page_url().eq(value));
+        }
+        if let Some(value) = self.user_agent {
+            query = query.filter(fields.user_agent().eq(value));
+        }
+        if let Some(value) = self.admin_note {
+            query = query.filter(fields.admin_note().eq(value));
+        }
+        if let Some(value) = self.created_at {
+            query = query.filter(fields.created_at().eq(value));
+        }
+        if let Some(value) = self.updated_at {
+            query = query.filter(fields.updated_at().eq(value));
+        }
+        query
+    }
+}
+
+changeset!(FeedbackChangeset {
+    kind: String,
+    status: String,
+    title: String,
+    message: String,
+    page_url: String,
+    user_agent: String,
+    admin_note: String,
+});
+
+repository_crud!(Feedback, FeedbackFilter, FeedbackChangeset, created_at.desc);
+paged_search!(Feedback, FeedbackFilter, FeedbackSearchParams);
+
+async fn write_changes(
+    context: &Context,
+    filter: FeedbackFilter<'_>,
+    changes: FeedbackChangeset,
+) -> Result<()> {
+    let mut query = <Feedback as toasty::schema::Model>::wrap_query(filter.query())
+        .update()
+        .updated_at(now_rfc3339());
+    if let Some(value) = changes.kind {
+        query = query.kind(value);
+    }
+    if let Some(value) = changes.status {
+        query = query.status(value);
+    }
+    if let Some(value) = changes.title {
+        query = query.title(value);
+    }
+    if let Some(value) = changes.message {
+        query = query.message(value);
+    }
+    if let Some(value) = changes.page_url {
+        query = query.page_url(value);
+    }
+    if let Some(value) = changes.user_agent {
+        query = query.user_agent(value);
+    }
+    if let Some(value) = changes.admin_note {
+        query = query.admin_note(value);
+    }
+    query.exec(&mut context.txn()).await?;
     Ok(())
 }
 

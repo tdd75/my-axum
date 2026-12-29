@@ -1086,9 +1086,11 @@ mod reset_password_tests {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
         password_reset_repository::create(
             context,
-            user_id,
-            otp.to_string(),
-            format_rfc3339(expires_at),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: otp.to_string(),
+                expires_at: format_rfc3339(expires_at),
+            },
         )
         .await
         .unwrap()
@@ -1294,9 +1296,11 @@ mod reset_password_tests {
             let otp = "123456";
             password_reset_repository::create(
                 &context,
-                user.id,
-                otp.to_string(),
-                format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+                password_reset_repository::NewPasswordResetToken {
+                    user_id: user.id,
+                    token: otp.to_string(),
+                    expires_at: format_rfc3339(Timestamp::now() - SignedDuration::from_mins(1)),
+                },
             )
             .await
             .unwrap();
@@ -1676,9 +1680,11 @@ mod session_security_tests {
                 .unwrap();
             password_reset_repository::create(
                 &context,
-                user.id,
-                "123456".to_string(),
-                format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
+                password_reset_repository::NewPasswordResetToken {
+                    user_id: user.id,
+                    token: "123456".to_string(),
+                    expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
+                },
             )
             .await?;
             let _: () = context.commit().await?;

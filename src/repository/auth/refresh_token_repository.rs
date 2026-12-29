@@ -1,12 +1,12 @@
+use crate::core::context::Context;
+use crate::core::db::filter::FieldFilter;
+use crate::model::auth::refresh_token::RefreshToken;
 use crate::util::time::now_rfc3339;
 use color_eyre::Result;
+use toasty::stmt::{List, Query};
 use uuid::Uuid;
 
-use crate::core::{context::Context, db::filter::FieldFilter, db::pagination::calculate_offset};
-use crate::model::auth::refresh_token::RefreshToken;
-use toasty::stmt::{List, Query};
-
-#[derive(Debug, Clone, Default)]
+#[derive(Default, Clone)]
 pub struct NewRefreshToken {
     pub user_id: Uuid,
     pub token: String,
@@ -14,91 +14,6 @@ pub struct NewRefreshToken {
     pub device_info: Option<String>,
     pub ip_address: Option<String>,
     pub expires_at: String,
-}
-
-#[derive(Default)]
-pub struct RefreshTokenSearchParams<'a> {
-    pub ids: Option<&'a [Uuid]>,
-    pub user_id: Option<Uuid>,
-    pub session_id: FieldFilter<Uuid>,
-    pub token: Option<&'a str>,
-    pub expires_after: Option<&'a str>,
-    pub expires_at_or_before: Option<&'a str>,
-    pub page: Option<u64>,
-    pub page_size: Option<u64>,
-}
-
-pub async fn search(
-    context: &Context,
-    params: &RefreshTokenSearchParams<'_>,
-) -> Result<(Vec<RefreshToken>, usize)> {
-    let mut txn = context.txn();
-
-    let mut query = Query::<List<RefreshToken>>::all();
-    if let Some(ids) = params.ids {
-        query = if ids.is_empty() {
-            query.filter(RefreshToken::fields().id().eq(Uuid::nil()))
-        } else {
-            query.filter(RefreshToken::fields().id().in_list(ids.to_vec()))
-        };
-    }
-    if let Some(user_id) = params.user_id {
-        query = query.filter(RefreshToken::fields().user_id().eq(user_id));
-    }
-    query = params
-        .session_id
-        .apply_eq(query, RefreshToken::fields().session_id());
-    if let Some(token) = params.token {
-        let pattern = format!("%{token}%");
-        query = query.filter(RefreshToken::fields().token().like(pattern));
-    }
-    if let Some(before) = params.expires_at_or_before {
-        query = query.filter(RefreshToken::fields().expires_at().le(before));
-    }
-    if let Some(after) = params.expires_after {
-        query = query.filter(RefreshToken::fields().expires_at().gt(after));
-    }
-    query = query.order_by(RefreshToken::fields().id().desc());
-    let total_count = query.clone().count().exec(&mut txn).await? as usize;
-
-    if let Some(page_size) = params.page_size {
-        let offset = calculate_offset(params.page, page_size) as usize;
-        query = query.limit(page_size as usize);
-        if offset > 0 {
-            query = query.offset(offset);
-        }
-    }
-
-    let tokens = query.exec(&mut txn).await?;
-
-    Ok((tokens, total_count))
-}
-
-pub async fn find_by_token(context: &Context, token: &str) -> Result<Option<RefreshToken>> {
-    let mut txn = context.txn();
-    Ok(
-        RefreshToken::filter(RefreshToken::fields().token().eq(token))
-            .first()
-            .exec(&mut txn)
-            .await?,
-    )
-}
-
-pub async fn find_one(
-    context: &Context,
-    user_id: Uuid,
-    token: &str,
-    expires_after: &str,
-) -> Result<Option<RefreshToken>> {
-    let mut txn = context.txn();
-
-    Ok(Query::<List<RefreshToken>>::all()
-        .filter(RefreshToken::fields().user_id().eq(user_id))
-        .filter(RefreshToken::fields().token().eq(token))
-        .filter(RefreshToken::fields().expires_at().gt(expires_after))
-        .first()
-        .exec(&mut txn)
-        .await?)
 }
 
 pub async fn create(context: &Context, new: NewRefreshToken) -> Result<RefreshToken> {
@@ -115,18 +30,139 @@ pub async fn create(context: &Context, new: NewRefreshToken) -> Result<RefreshTo
         .await?)
 }
 
-pub async fn update_expires_at(
+#[derive(Default, Clone, Copy)]
+pub struct RefreshTokenFilter<'a> {
+    pub ids: Option<&'a [Uuid]>,
+    pub user_id: Option<Uuid>,
+    pub token: Option<&'a str>,
+    pub session_id: FieldFilter<Uuid>,
+    pub device_info: FieldFilter<&'a str>,
+    pub ip_address: FieldFilter<&'a str>,
+    pub expires_at: Option<&'a str>,
+    pub created_at: FieldFilter<&'a str>,
+    pub expires_after: Option<&'a str>,
+    pub expires_at_or_before: Option<&'a str>,
+    pub expires_before: Option<&'a str>,
+}
+
+impl RefreshTokenFilter<'_> {
+    fn matches_nothing(&self) -> bool {
+        self.ids == Some(&[])
+    }
+
+    fn query(&self) -> Query<List<RefreshToken>> {
+        let fields = RefreshToken::fields();
+        let mut query = Query::<List<RefreshToken>>::all();
+        if let Some(ids) = self.ids {
+            query = query.filter(fields.id().in_list(ids.to_vec()));
+        }
+        if let Some(value) = self.user_id {
+            query = query.filter(fields.user_id().eq(value));
+        }
+        if let Some(value) = self.token {
+            query = query.filter(fields.token().eq(value));
+        }
+        query = self.session_id.apply_eq(query, fields.session_id());
+        query = self.device_info.apply_eq(query, fields.device_info());
+        query = self.ip_address.apply_eq(query, fields.ip_address());
+        if let Some(value) = self.expires_at {
+            query = query.filter(fields.expires_at().eq(value));
+        }
+        query = self.created_at.apply_eq(query, fields.created_at());
+        if let Some(value) = self.expires_after {
+            query = query.filter(fields.expires_at().gt(value));
+        }
+        if let Some(value) = self.expires_at_or_before {
+            query = query.filter(fields.expires_at().le(value));
+        }
+        if let Some(value) = self.expires_before {
+            query = query.filter(fields.expires_at().lt(value));
+        }
+        query
+    }
+}
+
+changeset!(RefreshTokenChangeset {
+    token: String,
+    session_id: Option<Uuid>,
+    device_info: Option<String>,
+    ip_address: Option<String>,
+    expires_at: String,
+});
+
+repository_crud!(
+    RefreshToken,
+    RefreshTokenFilter,
+    RefreshTokenChangeset,
+    id.desc
+);
+
+async fn write_changes(
     context: &Context,
-    mut token: RefreshToken,
-    expires_at: &str,
+    filter: RefreshTokenFilter<'_>,
+    changes: RefreshTokenChangeset,
 ) -> Result<()> {
-    let mut txn = context.txn();
-    token
-        .update()
-        .expires_at(expires_at.to_string())
-        .exec(&mut txn)
-        .await?;
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let mut query = <RefreshToken as toasty::schema::Model>::wrap_query(filter.query()).update();
+    if let Some(value) = changes.token {
+        query = query.token(value);
+    }
+    if let Some(value) = changes.session_id {
+        query = query.session_id(value);
+    }
+    if let Some(value) = changes.device_info {
+        query = query.device_info(value);
+    }
+    if let Some(value) = changes.ip_address {
+        query = query.ip_address(value);
+    }
+    if let Some(value) = changes.expires_at {
+        query = query.expires_at(value);
+    }
+    query.exec(&mut context.txn()).await?;
     Ok(())
+}
+
+#[derive(Default)]
+pub struct RefreshTokenSearchParams<'a> {
+    pub filter: RefreshTokenFilter<'a>,
+    pub token_contains: Option<&'a str>,
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
+}
+pub async fn search(
+    context: &Context,
+    params: &RefreshTokenSearchParams<'_>,
+) -> Result<(Vec<RefreshToken>, usize)> {
+    if params.filter.matches_nothing() {
+        return Ok((vec![], 0));
+    }
+    let mut txn = context.txn();
+    let mut query = params.filter.query();
+    if let Some(token) = params.token_contains {
+        query = query.filter(RefreshToken::fields().token().like(format!("%{token}%")));
+    }
+    let total = query.clone().count().exec(&mut txn).await? as usize;
+    query = query.order_by(RefreshToken::fields().id().desc());
+    if let Some(size) = params.page_size {
+        query = query
+            .limit(size as usize)
+            .offset(crate::core::db::pagination::calculate_offset(params.page, size) as usize);
+    }
+    Ok((query.exec(&mut txn).await?, total))
+}
+
+pub async fn find_by_token(context: &Context, token: &str) -> Result<Option<RefreshToken>> {
+    find_one(
+        context,
+        RefreshTokenFilter {
+            token: Some(token),
+            ..Default::default()
+        },
+    )
+    .await
 }
 
 pub async fn delete_by_token(context: &Context, token: &str) -> Result<()> {

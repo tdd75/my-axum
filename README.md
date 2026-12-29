@@ -300,7 +300,17 @@ Runtime code is grouped by function first, then by module where useful:
 - `src/dto/*_dto.rs`: API-facing data shapes.
 - `src/use_case/<module>/*_use_case.rs`: endpoint workflow and transaction-aware orchestration.
 - `src/service/*_service.rs`: reusable behavior shared across use cases.
-- `src/repository/*_repository.rs`: Toasty query and persistence code. Multi-field entities (`User`, `Upload`) take typed `New*` / `*Changeset` inputs so partial updates touch only set columns, `Some(None)` clears nullable columns, and repositories own audit/timestamp fields. Callers choose the conditions for reads and writes. For example, file moves pass the same `UploadFilter` to `find_many` and `update_many`. Batch writes require explicit IDs. The upload usage service calculates quotas and statistics, and auth services decide session and token lifetimes. Search filters on nullable columns use `FieldFilter<T>` (`Any`, `IsNull`, `IsNotNull`, `Value`).
+- `src/repository/*_repository.rs` defines the insert fields, predicates, editable columns and default order for each Toasty model. Services and use cases choose the data and rules for each operation. Shared CRUD code lives in `src/repository/operations.rs`.
+
+  | Operation | Inputs and behavior |
+  | --- | --- |
+  | `create` | `NewXxx` supplies insert values. The repository sets audit fields. |
+  | `find_by_id`, `find_one`, `find_many`, `count` | Look up one ID or combine `XxxFilter` predicates with AND. Nullable columns support `Any`, `IsNull`, `IsNotNull` and exact `Value` matches. |
+  | `search` | `XxxSearchParams` wraps the same filter and pagination. Text searches can add substring predicates. The total is computed before pagination. |
+  | `update`, `apply_changes` | Pass an ID and `XxxChangeset`. Omitted fields stay unchanged. For nullable fields, `Some(None)` clears the column. Only `update` reloads the row. Tables with update timestamps refresh those even for an empty changeset. |
+  | `delete`, `delete_by_id` | Delete a loaded row or one ID. |
+  | `update_many`, `delete_many` | Supply `filter.ids` and any additional predicates. Missing IDs are rejected. An empty list matches nothing. |
+
 - `src/task/*_task.rs`: background task handlers.
 - `src/model/*.rs`: Toasty models, kept flat until a larger cohesive group warrants its own module.
 - `src/constant/`: app constants.

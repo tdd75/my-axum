@@ -12,13 +12,10 @@ use crate::{
 
 pub async fn execute(context: &Context, id: Uuid) -> Result<ResponseDTO<()>, ErrorDTO> {
     let folder = folder_service::find_owned(context, id).await?;
-    folder_repository::update(
+    folder_repository::apply_changes(
         context,
-        folder,
-        folder_repository::FolderChangeset {
-            share_token: Some(None),
-            ..Default::default()
-        },
+        folder.id,
+        folder_repository::FolderChangeset::default().share_token(None),
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

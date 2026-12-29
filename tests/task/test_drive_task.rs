@@ -317,15 +317,24 @@ async fn test_transfer_drive_copies_folders_both_ways() {
         .unwrap();
     drive_account_repository::create(
         &context,
-        user.id,
-        "user@gmail.com".to_string(),
-        drive_service::seal_token("refresh").unwrap(),
+        drive_account_repository::NewDriveAccount {
+            user_id: user.id,
+            email: "user@gmail.com".to_string(),
+            refresh_token: drive_service::seal_token("refresh").unwrap(),
+        },
     )
     .await
     .unwrap();
-    let photos = folder_repository::create(&context, user.id, None, "Photos")
-        .await
-        .unwrap();
+    let photos = folder_repository::create(
+        &context,
+        folder_repository::NewFolder {
+            user_id: user.id,
+            parent_id: None,
+            name: "Photos".to_string(),
+        },
+    )
+    .await
+    .unwrap();
     storage
         .write("file/p.txt", b"from app".to_vec(), "text/plain")
         .await

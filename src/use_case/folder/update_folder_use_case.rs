@@ -21,11 +21,8 @@ pub async fn execute(
     let name = folder_service::validate_name(context, &dto.name)?;
     let folder = folder_repository::update(
         context,
-        folder,
-        folder_repository::FolderChangeset {
-            name: Some(name),
-            ..Default::default()
-        },
+        folder.id,
+        folder_repository::FolderChangeset::default().name(name),
     )
     .await
     .map_err(ErrorDTO::map_internal_error)?;

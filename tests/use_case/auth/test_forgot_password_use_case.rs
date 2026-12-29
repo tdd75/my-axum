@@ -52,9 +52,11 @@ mod forgot_password_use_case_tests {
         let expires_at = Timestamp::now() + SignedDuration::from_mins(15);
         password_reset_repository::create(
             context,
-            user_id,
-            otp.to_string(),
-            format_rfc3339(expires_at),
+            password_reset_repository::NewPasswordResetToken {
+                user_id,
+                token: otp.to_string(),
+                expires_at: format_rfc3339(expires_at),
+            },
         )
         .await
         .unwrap()
@@ -179,9 +181,11 @@ mod forgot_password_use_case_tests {
         let old_otp = "111111";
         password_reset_repository::create(
             &context,
-            created_user.id,
-            old_otp.to_string(),
-            format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
+            password_reset_repository::NewPasswordResetToken {
+                user_id: created_user.id,
+                token: old_otp.to_string(),
+                expires_at: format_rfc3339(Timestamp::now() + SignedDuration::from_mins(15)),
+            },
         )
         .await
         .unwrap();

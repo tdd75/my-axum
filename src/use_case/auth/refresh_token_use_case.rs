@@ -56,16 +56,23 @@ pub async fn execute(
     session_service::ensure_active(&user, StatusCode::UNAUTHORIZED, &context.locale)?;
 
     // Check if refresh token exists and is valid in database
-    let record =
-        refresh_token_repository::find_one(context, user.id, &refresh_token, &now_rfc3339())
-            .await
-            .map_err(ErrorDTO::map_internal_error)?
-            .ok_or_else(|| {
-                ErrorDTO::new(
-                    StatusCode::UNAUTHORIZED,
-                    t!("auth.refresh_token_invalid", locale = &context.locale).to_string(),
-                )
-            })?;
+    let record = refresh_token_repository::find_one(
+        context,
+        refresh_token_repository::RefreshTokenFilter {
+            user_id: Some(user.id),
+            token: Some(&refresh_token),
+            expires_after: Some(&now_rfc3339()),
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(ErrorDTO::map_internal_error)?
+    .ok_or_else(|| {
+        ErrorDTO::new(
+            StatusCode::UNAUTHORIZED,
+            t!("auth.refresh_token_invalid", locale = &context.locale).to_string(),
+        )
+    })?;
 
     // Parallel requests and tabs may refresh with the same token, so it lives on briefly.
     let session_id = record.session_id;
